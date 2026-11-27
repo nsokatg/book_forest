@@ -1,1480 +1,1342 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>本の森 - あなただけの読書記録とAI選書</title>
-  <!-- バーコード読み取りライブラリ -->
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>本の森 - 読書管理＆AI選書</title>
   <style>
     :root {
-      --bg-base: #f6f7f2;
-      --bg-card: #ffffff;
-      --bg-sub: #edf1e8;
-      --primary: #3b634b;
-      --primary-hover: #2d4e3a;
-      --accent: #c88a4b;
-      --accent-hover: #b0763b;
-      --text-main: #2c3531;
-      --text-muted: #64726b;
-      --border: #d8e0d5;
-      --danger: #b84a4a;
-      --shadow: 0 4px 12px rgba(44, 53, 49, 0.06);
-      --radius: 12px;
+      --bg-color: #f6f4ef;
+      --surface-color: #ffffff;
+      --surface-alt: #f0ede6;
+      --primary-color: #2f5d50;
+      --primary-hover: #23473d;
+      --accent-color: #b86b35;
+      --text-main: #222624;
+      --text-sub: #5f6662;
+      --border-color: #dcd7cc;
+      --danger-color: #b83b3b;
+      --success-color: #2d7a4f;
+      --shadow: 0 4px 14px rgba(34, 38, 36, 0.06);
+      --radius: 10px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-      background-color: var(--bg-base);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      background-color: var(--bg-color);
       color: var(--text-main);
       line-height: 1.6;
-      padding-bottom: 80px;
+      min-height: 100vh;
     }
 
-    /* ヘッダー */
     header {
-      background-color: var(--primary);
-      color: #fff;
+      background-color: var(--primary-color);
+      color: #ffffff;
       padding: 14px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       font-size: 1.25rem;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
     }
-    .user-area {
+
+    .user-bar {
       display: flex;
       align-items: center;
-      gap: 12px;
-      font-size: 0.85rem;
+      gap: 10px;
+      font-size: 0.9rem;
+      flex-wrap: wrap;
     }
-    .btn-logout {
-      background: rgba(255,255,255,0.18);
-      border: 1px solid rgba(255,255,255,0.4);
-      color: #fff;
-      padding: 4px 10px;
-      border-radius: 6px;
+
+    .user-badge {
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    button {
       cursor: pointer;
+      font-family: inherit;
+      font-size: 0.9rem;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--primary-color);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-accent {
+      background-color: var(--accent-color);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+
+    .btn-outline {
+      background-color: transparent;
+      color: var(--primary-color);
+      border: 1px solid var(--primary-color);
+      font-weight: 600;
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background-color: var(--surface-alt);
+    }
+
+    .btn-light {
+      background-color: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .btn-light:hover:not(:disabled) {
+      background-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-danger {
+      background-color: var(--danger-color);
+      color: #fff;
       font-size: 0.8rem;
+      padding: 6px 10px;
     }
 
-    /* コンテナ */
+    .btn-sm {
+      font-size: 0.82rem;
+      padding: 6px 10px;
+    }
+
     .container {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 20px 16px;
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
     }
 
-    /* ログイン・新規登録画面 */
-    .auth-box {
-      max-width: 420px;
-      margin: 40px auto;
-      background: var(--bg-card);
-      padding: 28px 24px;
+    .card {
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
       border-radius: var(--radius);
+      padding: 20px;
       box-shadow: var(--shadow);
-      border: 1px solid var(--border);
-    }
-    .auth-tabs {
-      display: flex;
-      border-bottom: 2px solid var(--bg-sub);
       margin-bottom: 20px;
     }
-    .auth-tab {
-      flex: 1;
-      text-align: center;
-      padding: 10px;
-      cursor: pointer;
-      font-weight: 600;
-      color: var(--text-muted);
-      border-bottom: 2px solid transparent;
-      margin-bottom: -2px;
-    }
-    .auth-tab.active {
-      color: var(--primary);
-      border-bottom-color: var(--primary);
+
+    .auth-wrapper {
+      max-width: 440px;
+      margin: 48px auto;
     }
 
-    /* フォーム要素 */
-    .form-group { margin-bottom: 14px; }
-    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: var(--text-main); }
-    input[type="text"], input[type="password"], input[type="date"], select, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .auth-tab {
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      padding: 10px;
+      font-weight: 600;
       border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fafbf9;
+    }
+
+    .auth-tab.active {
+      background: var(--primary-color);
+      color: #fff;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 5px;
       color: var(--text-main);
     }
-    input:focus, textarea:focus, select:focus {
-      outline: none;
-      border-color: var(--primary);
-      background: #fff;
-    }
-    textarea { resize: vertical; min-height: 90px; }
 
-    /* ボタン */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 10px 16px;
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border-color);
       border-radius: 8px;
-      border: none;
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.2s, transform 0.1s;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background-color: #fff;
+      color: var(--text-main);
     }
-    .btn:active:not(:disabled) { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-    .btn-accent { background: var(--accent); color: #fff; }
-    .btn-accent:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn-outline { background: #fff; border: 1px solid var(--primary); color: var(--primary); }
-    .btn-danger { background: #fff; border: 1px solid var(--danger); color: var(--danger); }
-    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
-    .btn-block { width: 100%; }
 
-    /* メインナビゲーション（3パート） */
+    textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+
     .nav-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      display: flex;
       gap: 8px;
-      background: var(--bg-sub);
-      padding: 6px;
-      border-radius: var(--radius);
       margin-bottom: 20px;
-    }
-    .nav-tab {
-      text-align: center;
-      padding: 10px 6px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 0.92rem;
-      cursor: pointer;
-      color: var(--text-muted);
-      transition: all 0.2s;
-    }
-    .nav-tab.active {
-      background: var(--bg-card);
-      color: var(--primary);
-      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
-    }
-    .badge {
-      display: inline-block;
-      background: var(--bg-sub);
-      color: var(--primary);
-      font-size: 0.75rem;
-      padding: 1px 7px;
-      border-radius: 10px;
-      margin-left: 4px;
-    }
-    .nav-tab.active .badge {
-      background: var(--primary);
-      color: #fff;
+      flex-wrap: wrap;
     }
 
-    /* アクションバー・絞り込み・並べ替え */
+    .nav-tab {
+      background-color: var(--surface-color);
+      color: var(--text-sub);
+      border: 1px solid var(--border-color);
+      padding: 10px 18px;
+      font-weight: 600;
+      border-radius: 999px;
+    }
+
+    .nav-tab.active {
+      background-color: var(--primary-color);
+      color: #fff;
+      border-color: var(--primary-color);
+    }
+
     .toolbar {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 18px;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background-color: var(--surface-alt);
+      border-radius: 8px;
     }
-    .filter-sort-group {
+
+    .toolbar-group {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      flex: 1;
-      min-width: 240px;
-    }
-    .search-input {
-      flex: 1;
-      min-width: 180px;
-      max-width: 300px;
-    }
-    .sort-select {
-      width: auto;
-      min-width: 175px;
-      background-color: var(--bg-card);
-      font-size: 0.88rem;
-      padding: 9px 10px;
+      align-items: center;
     }
 
-    /* AIコントロールパネル */
-    .ai-control-panel {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
+    .toolbar-group input,
+    .toolbar-group select {
+      width: auto;
+      min-width: 150px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+
+    .book-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+
+    .book-card {
+      background: var(--surface-color);
+      border: 1px solid var(--border-color);
       border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 18px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
       gap: 12px;
       box-shadow: var(--shadow);
     }
-    .ai-row-top {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .ai-model-selector {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      flex: 1;
-    }
-    .ai-model-selector label {
-      margin-bottom: 0;
-      white-space: nowrap;
-      color: var(--primary);
-    }
-    .ai-model-selector select {
-      width: auto;
-      min-width: 220px;
-      padding: 7px 10px;
-      font-size: 0.88rem;
-    }
-    .ai-model-selector input[type="text"] {
-      width: auto;
-      min-width: 210px;
-      padding: 7px 10px;
-      font-size: 0.88rem;
-    }
-    .ai-row-request {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      padding-top: 10px;
-      border-top: 1px solid var(--bg-sub);
-    }
-    .ai-request-field {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      flex: 1;
-      min-width: 240px;
-    }
-    .ai-request-field label {
-      margin-bottom: 0;
-      white-space: nowrap;
-      color: var(--text-main);
-    }
-    .ai-request-field input[type="text"] {
-      flex: 1;
-      min-width: 220px;
-      padding: 8px 12px;
-      font-size: 0.9rem;
-    }
-    .ai-action-buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
 
-    /* 本カードグリッド */
-    .book-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 16px;
-    }
-    .book-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
     .book-top {
       display: flex;
       gap: 12px;
     }
+
     .book-cover {
-      width: 76px;
-      height: 110px;
+      width: 68px;
+      height: 98px;
       object-fit: cover;
       border-radius: 6px;
-      border: 1px solid var(--border);
+      background-color: var(--surface-alt);
+      border: 1px solid var(--border-color);
       flex-shrink: 0;
-      background: var(--bg-sub);
-    }
-    .book-cover-fallback {
-      width: 76px;
-      height: 110px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, #4b745b 0%, #2f4f3c 100%);
-      color: #fff;
-      padding: 6px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      font-size: 0.68rem;
-      font-weight: 700;
-      line-height: 1.25;
-      flex-shrink: 0;
-      overflow: hidden;
-      border: 1px solid #264030;
-    }
-    .book-info {
-      flex: 1;
-      min-width: 0;
-    }
-    .book-title {
-      font-weight: 700;
-      font-size: 1rem;
-      margin-bottom: 4px;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-    .book-author {
-      font-size: 0.83rem;
-      color: var(--text-muted);
-      margin-bottom: 4px;
-    }
-    .book-meta {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-    }
-    .stars {
-      color: #d99b26;
-      font-size: 0.95rem;
-      letter-spacing: 1px;
-    }
-    .book-review-box {
-      background: var(--bg-base);
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      color: var(--text-main);
-      white-space: pre-wrap;
-      max-height: 95px;
-      overflow-y: auto;
-    }
-    .ai-reason-box {
-      background: #f4efe6;
-      border-left: 3px solid var(--accent);
-      padding: 8px 10px;
-      border-radius: 6px;
-      font-size: 0.84rem;
-    }
-    .card-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: auto;
-      padding-top: 6px;
-      border-top: 1px solid var(--bg-sub);
     }
 
-    /* モーダル */
-    .modal-backdrop {
+    .book-cover-placeholder {
+      width: 68px;
+      height: 98px;
+      border-radius: 6px;
+      background-color: var(--surface-alt);
+      border: 1px dashed var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      color: var(--text-sub);
+      text-align: center;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .book-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .book-meta {
+      font-size: 0.83rem;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+
+    .rating-stars {
+      color: #d48806;
+      font-size: 0.92rem;
+      letter-spacing: 0.05em;
+    }
+
+    .book-review {
+      font-size: 0.86rem;
+      color: var(--text-main);
+      background: var(--surface-alt);
+      padding: 8px 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+    }
+
+    .book-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .add-panel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .full-span {
+      grid-column: 1 / -1;
+    }
+
+    .ai-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .ai-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+    }
+
+    .ai-controls select {
+      width: auto;
+      min-width: 220px;
+    }
+
+    .status-pill {
+      display: inline-block;
+      font-size: 0.8rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #e3efe9;
+      color: var(--primary-color);
+      font-weight: 600;
+    }
+
+    #loadingOverlay {
       position: fixed;
       inset: 0;
-      background: rgba(20, 30, 24, 0.55);
+      background: rgba(20, 24, 22, 0.45);
       display: none;
       align-items: center;
       justify-content: center;
-      z-index: 200;
-      padding: 16px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--bg-card);
-      width: 100%;
-      max-width: 540px;
-      max-height: 90vh;
-      overflow-y: auto;
-      border-radius: var(--radius);
-      padding: 20px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-    }
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-    }
-    .modal-close {
-      background: none;
-      border: none;
-      font-size: 1.5rem;
-      cursor: pointer;
-      color: var(--text-muted);
+      z-index: 999;
     }
 
-    /* 検索結果リスト（モーダル内） */
-    .search-tools {
-      background: var(--bg-sub);
-      padding: 12px;
-      border-radius: 8px;
-      margin-bottom: 16px;
-    }
-    .search-bar-row {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-    #reader {
-      width: 100%;
-      border-radius: 8px;
-      overflow: hidden;
-      margin-top: 10px;
-      display: none;
-    }
-    .api-results {
-      max-height: 220px;
-      overflow-y: auto;
-      margin-top: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .api-item {
-      display: flex;
-      gap: 10px;
+    .loading-card {
       background: #fff;
-      padding: 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      cursor: pointer;
-      align-items: center;
+      padding: 20px 28px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      font-weight: 600;
+      color: var(--primary-color);
     }
-    .api-item:hover { border-color: var(--primary); background: #f2f7f3; }
-    .api-item img { width: 40px; height: 56px; object-fit: cover; border-radius: 3px; }
 
-    /* ローディング・通知 */
-    .toast {
+    #toast {
       position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: #2c3531;
+      bottom: 24px;
+      right: 24px;
+      background: var(--primary-color);
       color: #fff;
       padding: 12px 18px;
       border-radius: 8px;
+      box-shadow: var(--shadow);
       font-size: 0.9rem;
-      z-index: 300;
       opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
       pointer-events: none;
-      transition: opacity 0.3s;
+      z-index: 1000;
     }
-    .toast.show { opacity: 1; }
-    .loading-overlay {
+
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(255,255,255,0.75);
+      background: rgba(0, 0, 0, 0.55);
       display: none;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      z-index: 250;
-      font-weight: 700;
-      color: var(--primary);
+      z-index: 500;
+      padding: 16px;
     }
-    .loading-overlay.show { display: flex; }
-    .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--text-muted);
-      background: var(--bg-card);
+
+    .modal-card {
+      background: #fff;
       border-radius: var(--radius);
-      border: 1px dashed var(--border);
+      padding: 20px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: var(--shadow);
     }
-    .hidden { display: none !important; }
+
+    video#cameraPreview {
+      width: 100%;
+      max-height: 300px;
+      background: #000;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
-
-  <!-- ヘッダー -->
   <header>
-    <div class="brand">🌲 本の森</div>
-    <div id="userArea" class="user-area hidden">
-      <span id="headerUserName"></span>
-      <button class="btn-logout" onclick="logout()">ログアウト</button>
+    <div class="header-inner">
+      <div class="brand">
+        <span>本の森</span>
+      </div>
+      <div id="userBar" class="user-bar hidden">
+        <span id="displayNameBadge" class="user-badge"></span>
+        <button class="btn-light btn-sm" onclick="syncToDrive()">ドライブ同期</button>
+        <button class="btn-light btn-sm" onclick="logout()">ログアウト</button>
+      </div>
     </div>
   </header>
 
-  <!-- 認証画面（ログイン / 新規登録） -->
   <div id="authSection" class="container">
-    <div class="auth-box">
+    <div class="card auth-wrapper">
       <div class="auth-tabs">
-        <div id="tabLogin" class="auth-tab active" onclick="switchAuthTab('login')">ログイン</div>
-        <div id="tabRegister" class="auth-tab" onclick="switchAuthTab('register')">新規アカウント作成</div>
+        <button id="tabLogin" class="auth-tab active" onclick="switchAuthTab('login')">ログイン</button>
+        <button id="tabRegister" class="auth-tab" onclick="switchAuthTab('register')">新規登録</button>
       </div>
 
-      <!-- ログインフォーム -->
       <form id="loginForm" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
-          <label>ユーザーID</label>
-          <input type="text" id="loginUserId" required placeholder="半角英数字">
+          <label for="loginUserId">ユーザーID</label>
+          <input type="text" id="loginUserId" required autocomplete="username" />
         </div>
         <div class="form-group">
-          <label>パスワード</label>
-          <input type="password" id="loginPassword" required placeholder="パスワード">
+          <label for="loginPassword">パスワード</label>
+          <input type="password" id="loginPassword" required autocomplete="current-password" />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">森に入る（ログイン）</button>
+        <button type="submit" class="btn-primary" style="width: 100%;">ログイン</button>
       </form>
 
-      <!-- 新規登録フォーム -->
       <form id="registerForm" class="hidden" onsubmit="handleRegisterSubmit(event)">
         <div class="form-group">
-          <label>表示名（ニックネーム）</label>
-          <input type="text" id="regDisplayName" required placeholder="例：読書太郎">
+          <label for="regUserId">ユーザーID（半角英数字・_- 3〜20文字）</label>
+          <input type="text" id="regUserId" required pattern="[a-zA-Z0-9_-]{3,20}" />
         </div>
         <div class="form-group">
-          <label>ユーザーID（3〜20文字の半角英数字）</label>
-          <input type="text" id="regUserId" required pattern="[a-zA-Z0-9_-]{3,20}" placeholder="例：taro_books">
+          <label for="regDisplayName">表示名</label>
+          <input type="text" id="regDisplayName" required />
         </div>
         <div class="form-group">
-          <label>パスワード（4文字以上）</label>
-          <input type="password" id="regPassword" required minlength="4" placeholder="任意のパスワード">
+          <label for="regPassword">パスワード（4文字以上）</label>
+          <input type="password" id="regPassword" required minlength="4" />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">アカウントを作成して始める</button>
+        <button type="submit" class="btn-primary" style="width: 100%;">アカウント作成</button>
       </form>
     </div>
   </div>
 
-  <!-- メインアプリ画面 -->
-  <div id="appSection" class="container hidden">
-    <!-- 3つのパート切り替えタブ -->
+  <div id="mainSection" class="container hidden">
     <div class="nav-tabs">
-      <div id="navRead" class="nav-tab active" onclick="switchMainTab('read')">
-        読んだ本 <span id="countRead" class="badge">0</span>
-      </div>
-      <div id="navWish" class="nav-tab" onclick="switchMainTab('wish')">
-        読みたい本 <span id="countWish" class="badge">0</span>
-      </div>
-      <div id="navRec" class="nav-tab" onclick="switchMainTab('rec')">
-        おすすめの本 <span id="countRec" class="badge">0</span>
-      </div>
+      <button id="navRecommend" class="nav-tab active" onclick="switchMainTab('recommend')">おすすめの本</button>
+      <button id="navRead" class="nav-tab" onclick="switchMainTab('read')">読んだ本</button>
+      <button id="navWish" class="nav-tab" onclick="switchMainTab('wish')">読みたい本</button>
+      <button id="navAdd" class="nav-tab" onclick="switchMainTab('add')">本を登録</button>
     </div>
 
-    <!-- 1. 読んだ本パート -->
-    <div id="viewRead">
+    <!-- おすすめの本タブ -->
+    <section id="sectionRecommend" class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+        <div>
+          <h2 style="font-size: 1.15rem;">AIおすすめの本（最大6枠）</h2>
+          <p style="font-size: 0.85rem; color: var(--text-sub);">読んだ本・読みたい本を分析し、リクエストに合わせて提案します（既読・読みたい本は自動除外）。</p>
+        </div>
+        <span id="recSlotStatus" class="status-pill">表示中: 0 / 6 冊</span>
+      </div>
+
+      <div class="ai-box">
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label for="aiRequestInput">選書リクエスト（任意：ジャンル・雰囲気・テーマなど）</label>
+          <textarea id="aiRequestInput" placeholder="例：休日の午後に落ち着いて読めるエッセイや短編小説。重すぎる展開は控えめで。"></textarea>
+        </div>
+        <div class="ai-controls">
+          <select id="aiModelSelect" title="使用Geminiモデル">
+            <option value="gemini-3.8-flash">gemini-3.8-flash（標準・高速）</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro（高精度）</option>
+          </select>
+          <button class="btn-accent" onclick="fetchAiRecommendations(false)">6冊を新規選書</button>
+          <button id="btnFillSlots" class="btn-outline" onclick="fetchAiRecommendations(true)">空き枠を補充</button>
+        </div>
+      </div>
+
+      <div id="recommendList" class="book-grid"></div>
+    </section>
+
+    <!-- 読んだ本タブ -->
+    <section id="sectionRead" class="card hidden">
+      <h2 style="font-size: 1.15rem; margin-bottom: 12px;">読んだ本</h2>
       <div class="toolbar">
-        <div class="filter-sort-group">
-          <input type="text" id="searchRead" class="search-input" placeholder="書名・著者・感想で絞り込み..." oninput="renderBooks()">
-          <select id="sortRead" class="sort-select" onchange="renderBooks()" title="並べ替え">
-            <option value="addedDesc">登録順（新しい順）</option>
-            <option value="readDateDesc">読了日が新しい順</option>
-            <option value="readDateAsc">読了日が古い順</option>
-            <option value="ratingDesc">評価が高い順（★5→1）</option>
-            <option value="ratinc">評価が低い順（★1→5）</option>
-            <option value="titleAsc">タイトル順（昇順）</option>
-            <option value="authorAsc">著者名順（昇順）</option>
+        <div class="toolbar-group">
+          <input type="text" id="readSearchInput" placeholder="書名・著者・感想で検索" oninput="renderReadBooks()" />
+          <select id="readRatingFilter" onchange="renderReadBooks()">
+            <option value="0">すべての評価</option>
+            <option value="5">★5 のみ</option>
+            <option value="4">★4 以上</option>
+            <option value="3">★3 以上</option>
           </select>
         </div>
-        <button class="btn btn-primary" onclick="openBookModal('read')">＋ 読んだ本を登録</button>
-      </div>
-      <div id="listRead" class="book-grid"></div>
-    </div>
-
-    <!-- 2. 読みたい本パート -->
-    <div id="viewWish" class="hidden">
-      <div class="toolbar">
-        <div class="filter-sort-group">
-          <input type="text" id="searchWish" class="search-input" placeholder="書名・著者・メモで絞り込み..." oninput="renderBooks()">
-          <select id="sortWish" class="sort-select" onchange="renderBooks()" title="並べ替え">
-            <option value="addedDesc">登録順（新しい順）</option>
-            <option value="addedDateDesc">登録日が新しい順</option>
-            <option value="addedDateAsc">登録日が古い順</option>
-            <option value="titleAsc">タイトル順（昇順）</option>
-            <option value="authorAsc">著者名順（昇順）</option>
+        <div class="toolbar-group">
+          <select id="readSortSelect" onchange="renderReadBooks()">
+            <option value="addedDesc">登録が新しい順</option>
+            <option value="ratingDesc">評価が高い順</option>
+            <option value="titleAsc">書名順（昇順）</option>
+            <option value="authorAsc">著者順（昇順）</option>
           </select>
         </div>
-        <button class="btn btn-primary" onclick="openBookModal('wish')">＋ 読みたい本を登録</button>
       </div>
-      <div id="listWish" class="book-grid"></div>
-    </div>
+      <div id="readBookList" class="book-grid"></div>
+    </section>
 
-    <!-- 3. おすすめの本パート -->
-    <div id="viewRec" class="hidden">
-      <div class="ai-control-panel">
-        <div class="ai-row-top">
-          <div class="ai-model-selector">
-            <label for="aiModelSelect">🤖 使用AIモデル：</label>
-            <select id="aiModelSelect" onchange="handleModelSelectChange()">
-              <option value="gemini-3.8-flash" selected>gemini-3.8-flash (デフォルト)</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (軽量・高速)</option>
-              <option value="gemini-3.6-flash">gemini-3.6-flash (標準バランス)</option>
-              <option value="custom">手動入力（モデル名を直接指定）...</option>
+    <!-- 読みたい本タブ -->
+    <section id="sectionWish" class="card hidden">
+      <h2 style="font-size: 1.15rem; margin-bottom: 12px;">読みたい本</h2>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input type="text" id="wishSearchInput" placeholder="書名・著者・ジャンルで検索" oninput="renderWishBooks()" />
+          <select id="wishGenreFilter" onchange="renderWishBooks()">
+            <option value="">すべてのジャンル</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <select id="wishSortSelect" onchange="renderWishBooks()">
+            <option value="addedDesc">登録が新しい順</option>
+            <option value="titleAsc">書名順（昇順）</option>
+            <option value="authorAsc">著者順（昇順）</option>
+          </select>
+        </div>
+      </div>
+      <div id="wishBookList" class="book-grid"></div>
+    </section>
+
+    <!-- 本を登録タブ -->
+    <section id="sectionAdd" class="card hidden">
+      <h2 style="font-size: 1.15rem; margin-bottom: 12px;">本を登録・検索</h2>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input type="text" id="bookLookupQuery" placeholder="書名・著者名・ISBNで検索" style="min-width: 220px;" />
+          <button class="btn-outline btn-sm" onclick="searchBookInfo()">書籍情報を検索</button>
+          <button class="btn-outline btn-sm" onclick="openIsbnCamera()">ISBNバーコード読取</button>
+        </div>
+      </div>
+
+      <div id="lookupResults" class="book-grid" style="margin-bottom: 18px;"></div>
+
+      <form onsubmit="handleAddBookSubmit(event)">
+        <div class="add-panel">
+          <div class="form-group">
+            <label for="addListType">登録先リスト</label>
+            <select id="addListType">
+              <option value="wish">読みたい本</option>
+              <option value="read">読んだ本</option>
             </select>
-            <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.8-flash" onchange="saveModelPreference()">
-          </div>
-          <span id="recSlotStatus" class="book-meta">枠状況: 0 / 6冊</span>
-        </div>
-
-        <div class="ai-row-request">
-          <div class="ai-request-field">
-            <label for="aiRequestInput">📝 リクエスト：</label>
-            <input type="text" id="aiRequestInput" placeholder="例：歴史小説で短め、静かな休日に読めるエッセイ、IT設計の本など（空欄ならおまかせ）">
-          </div>
-          <div class="ai-action-buttons">
-            <button type="button" id="btnRefillRec" class="btn btn-outline" onclick="fetchAiRecommendations(true)" disabled>
-              🔄 空き枠を補充する
-            </button>
-            <button type="button" class="btn btn-accent" onclick="fetchAiRecommendations(false)">
-              ✨ 6冊新しく選ぶ
-            </button>
-          </div>
-        </div>
-      </div>
-      <div id="listRec" class="book-grid"></div>
-    </div>
-  </div>
-
-  <!-- 本の登録・編集モーダル -->
-  <div id="bookModal" class="modal-backdrop">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 id="modalTitle">本を登録する</h3>
-        <button class="modal-close" onclick="closeBookModal()">×</button>
-      </div>
-
-      <!-- ISBNスキャン・書誌検索エリア -->
-      <div class="search-tools" id="searchToolsArea">
-        <label>📷 JAN(ISBN)スキャン / 書名・著者検索で自動入力</label>
-        <div class="search-bar-row">
-          <input type="text" id="apiQueryInput" placeholder="ISBN(978...) または 書名・著者名">
-          <button type="button" class="btn btn-primary btn-sm" onclick="searchBookInfo()">検索</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btnScanToggle" onclick="toggleScanner()">📷 カメラ</button>
-        </div>
-        <div id="reader"></div>
-        <div id="apiResults" class="api-results"></div>
-      </div>
-
-      <!-- 本データ入力フォーム -->
-      <form id="bookForm" onsubmit="saveBookForm(event)">
-        <input type="hidden" id="editBookId">
-        <input type="hidden" id="targetListType">
-        <input type="hidden" id="moveFromWishId">
-
-        <div class="form-group">
-          <label>タイトル *</label>
-          <input type="text" id="bookTitle" required placeholder="本のタイトル">
-        </div>
-        <div class="form-group">
-          <label>著者名</label>
-          <input type="text" id="bookAuthor" placeholder="著者名">
-        </div>
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-          <div class="form-group">
-            <label>ISBN (13桁)</label>
-            <input type="text" id="bookIsbn" placeholder="978...">
           </div>
           <div class="form-group">
-            <label>出版社</label>
-            <input type="text" id="bookPublisher" placeholder="出版社">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>表紙画像URL（自動取得されます）</label>
-          <input type="text" id="bookCoverUrl" placeholder="https://...">
-        </div>
-
-        <!-- 読んだ本専用フィールド -->
-        <div id="readOnlyFields">
-          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-            <div class="form-group">
-              <label>読了日</label>
-              <input type="date" id="bookReadDate">
-            </div>
-            <div class="form-group">
-              <label>評価（5段階）</label>
-              <select id="bookRating">
-                <option value="5">★★★★★ (5 - 最高)</option>
-                <option value="4">★★★★☆ (4 - 良い)</option>
-                <option value="3" selected>★★★☆☆ (3 - 普通)</option>
-                <option value="2">★★☆☆☆ (2 - もう一歩)</option>
-                <option value="1">★☆☆☆☆ (1 - 合わなかった)</option>
-              </select>
-            </div>
+            <label for="addTitle">書名 *</label>
+            <input type="text" id="addTitle" required />
           </div>
           <div class="form-group">
-            <label>読後の感想・メモ</label>
-            <textarea id="bookReview" placeholder="心に残ったフレーズや感想を自由に記録できます..."></textarea>
+            <label for="addAuthor">著者名</label>
+            <input type="text" id="addAuthor" />
           </div>
-        </div>
-
-        <!-- 読みたい本専用フィールド -->
-        <div id="wishOnlyFields" class="hidden">
           <div class="form-group">
-            <label>気になった理由・メモ</label>
-            <textarea id="bookWishMemo" placeholder="SNSで見かけた、〇〇さんのおすすめ、など"></textarea>
+            <label for="addIsbn">ISBN（13桁）</label>
+            <input type="text" id="addIsbn" />
+          </div>
+          <div class="form-group">
+            <label for="addGenre">ジャンル</label>
+            <input type="text" id="addGenre" placeholder="例：小説、ビジネス、歴史" />
+          </div>
+          <div class="form-group">
+            <label for="addRating">評価（読んだ本の場合 1〜5）</label>
+            <select id="addRating">
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3" selected>★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="addCoverUrl">表紙画像URL</label>
+            <input type="text" id="addCoverUrl" />
+          </div>
+          <div class="form-group full-span">
+            <label for="addReview">感想・メモ</label>
+            <textarea id="addReview" placeholder="印象に残ったフレーズやメモを記録できます"></textarea>
           </div>
         </div>
-
-        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;">
-          <button type="button" class="btn btn-outline" onclick="closeBookModal()">キャンセル</button>
-          <button type="submit" class="btn btn-primary">保存する</button>
-        </div>
+        <button type="submit" class="btn-primary">リストに追加する</button>
       </form>
+    </section>
+  </div>
+
+  <!-- カメラモーダル -->
+  <div id="cameraModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 10px;">ISBNバーコードスキャン</h3>
+      <video id="cameraPreview" autoplay playsinline></video>
+      <div class="form-group">
+        <label for="manualIsbnInput">読み取れない場合はISBNを入力</label>
+        <input type="text" id="manualIsbnInput" placeholder="978..." />
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end;">
+        <button class="btn-outline btn-sm" onclick="lookupManualIsbn()">このISBNで検索</button>
+        <button class="btn-danger" onclick="closeIsbnCamera()">閉じる</button>
+      </div>
     </div>
   </div>
 
-  <!-- ローディング＆トースト -->
-  <div id="loadingOverlay" class="loading-overlay">
-    <div id="loadingText">処理中...</div>
+  <div id="loadingOverlay">
+    <div id="loadingText" class="loading-card">処理中...</div>
   </div>
-  <div id="toast" class="toast"></div>
 
-<script>
-  // =========================================================================
-  // GAS ウェブアプリ URL 設定済み
-  // =========================================================================
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycby1oU3g2g0ZKtNhfsmdUVBMLmMsbbvWpBTlAlDegPuF61xvIgATYGq0Pg0pFMk9M3oTMA/exec';
-  const DEFAULT_MODEL = 'gemini-3.8-flash';
-  const TARGET_REC_COUNT = 6;
+  <div id="toast"></div>
 
-  // アプリ状態
-  let currentUser = null;
-  let booksData = {
-    readBooks: [],
-    wishBooks: [],
-    recommendations: []
-  };
-  let html5QrcodeScanner = null;
-  let isScanning = false;
+  <script>
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbx7c4-OzRFgPVD5EPzPBvh4784lARZHwcwmsNS4jHF3xdZU-MBcF-l8BCW-5R0PzCo0Iw/exec';
+    const TARGET_REC_COUNT = 6;
+    const SESSION_KEY = 'honomori_session_v1';
+    const MODEL_PREF_KEY = 'honomori_ai_model_v1';
 
-  // --- 初期化 ---
-  window.addEventListener('DOMContentLoaded', () => {
-    restoreModelPreference();
-    const savedSession = localStorage.getItem('honnomori_session');
-    if (savedSession) {
-      currentUser = JSON.parse(savedSession);
-      initAppView();
-    }
-  });
-
-  // --- AIモデル選択・保存ロジック ---
-  function handleModelSelectChange() {
-    const selectEl = document.getElementById('aiModelSelect');
-    const customInput = document.getElementById('aiModelCustomInput');
-    if (selectEl.value === 'custom') {
-      customInput.classList.remove('hidden');
-      customInput.focus();
-    } else {
-      customInput.classList.add('hidden');
-    }
-    saveModelPreference();
-  }
-
-  function getSelectedAiModel() {
-    const selectEl = document.getElementById('aiModelSelect');
-    if (selectEl.value === 'custom') {
-      const customVal = document.getElementById('aiModelCustomInput').value.trim();
-      return customVal || DEFAULT_MODEL;
-    }
-    return selectEl.value || DEFAULT_MODEL;
-  }
-
-  function saveModelPreference() {
-    const model = getSelectedAiModel();
-    localStorage.setItem('honnomori_ai_model', model);
-  }
-
-  function restoreModelPreference() {
-    const savedModel = localStorage.getItem('honnomori_ai_model') || DEFAULT_MODEL;
-    const selectEl = document.getElementById('aiModelSelect');
-    const customInput = document.getElementById('aiModelCustomInput');
-    const optionExists = Array.from(selectEl.options).some(opt => opt.value === savedModel && opt.value !== 'custom');
-
-    if (optionExists) {
-      selectEl.value = savedModel;
-      customInput.classList.add('hidden');
-    } else {
-      selectEl.value = 'custom';
-      customInput.value = savedModel;
-      customInput.classList.remove('hidden');
-    }
-  }
-
-  // --- 通信ユーティリティ ---
-  async function callGasApi(action, payload = {}) {
-    const res = await fetch(GAS_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, ...payload })
-    });
-
-    const json = await res.json();
-    if (json.status !== 'success') {
-      throw new Error(json.message || 'サーバーエラーが発生しました');
-    }
-    return json.data;
-  }
-
-  function showLoading(text = '読み込み中...') {
-    document.getElementById('loadingText').textContent = text;
-    document.getElementById('loadingOverlay').classList.add('show');
-  }
-  function hideLoading() {
-    document.getElementById('loadingOverlay').classList.remove('show');
-  }
-  function showToast(msg) {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 3200);
-  }
-
-  // --- 認証関連 ---
-  function switchAuthTab(mode) {
-    document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
-    document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
-    document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
-    document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
-  }
-
-  async function handleLoginSubmit(e) {
-    e.preventDefault();
-    const userId = document.getElementById('loginUserId').value.trim();
-    const password = document.getElementById('loginPassword').value;
-    showLoading('ログイン中...');
-    try {
-      const data = await callGasApi('login', { userId, password });
-      currentUser = data;
-      localStorage.setItem('honnomori_session', JSON.stringify(currentUser));
-      await initAppView();
-      showToast(`おかえりなさい、${currentUser.displayName}さん`);
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      hideLoading();
-    }
-  }
-
-  async function handleRegisterSubmit(e) {
-    e.preventDefault();
-    const displayName = document.getElementById('regDisplayName').value.trim();
-    const userId = document.getElementById('regUserId').value.trim();
-    const password = document.getElementById('regPassword').value;
-    showLoading('専用の本棚を作成中...');
-    try {
-      const data = await callGasApi('register', { userId, password, displayName });
-      currentUser = data;
-      localStorage.setItem('honnomori_session', JSON.stringify(currentUser));
-      await initAppView();
-      showToast('アカウントを作成しました！');
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      hideLoading();
-    }
-  }
-
-  function logout() {
-    if (!confirm('ログアウトしますか？')) return;
-    localStorage.removeItem('honnomori_session');
-    currentUser = null;
-    document.getElementById('appSection').classList.add('hidden');
-    document.getElementById('userArea').classList.add('hidden');
-    document.getElementById('authSection').classList.remove('hidden');
-  }
-
-  async function initAppView() {
-    document.getElementById('authSection').classList.add('hidden');
-    document.getElementById('appSection').classList.remove('hidden');
-    document.getElementById('userArea').classList.remove('hidden');
-    document.getElementById('headerUserName').textContent = `${currentUser.displayName} の森`;
-
-    showLoading('本棚データを同期中...');
-    try {
-      const res = await callGasApi('getData', { token: currentUser.token });
-      booksData = {
-        readBooks: res.booksData.readBooks || [],
-        wishBooks: res.booksData.wishBooks || [],
-        recommendations: res.booksData.recommendations || []
-      };
-      renderBooks();
-    } catch (err) {
-      alert(err.message);
-      logout();
-    } finally {
-      hideLoading();
-    }
-  }
-
-  async function syncToDrive() {
-    showLoading('Googleドライブに保存中...');
-    try {
-      await callGasApi('saveData', { token: currentUser.token, booksData });
-      renderBooks();
-      showToast('Googleドライブに保存しました');
-    } catch (err) {
-      console.error('syncToDrive error:', err);
-      alert('Googleドライブへの保存に失敗しました: ' + err.message);
-    } finally {
-      hideLoading();
-    }
-  }
-
-  // --- タブ切り替え ---
-  function switchMainTab(tab) {
-    ['read', 'wish', 'rec'].forEach(t => {
-      document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
-      document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
-    });
-  }
-
-  // --- 並べ替え（ソート）処理 ---
-  function sortBookList(list, sortType) {
-    const copy = [...list];
-    const collator = new Intl.Collator('ja', { sensitivity: 'base' });
-
-    switch (sortType) {
-      case 'readDateDesc':
-        return copy.sort((a, b) => (b.readDate || '').localeCompare(a.readDate || ''));
-      case 'readDateAsc':
-        return copy.sort((a, b) => {
-          if (!a.readDate && !b.readDate) return 0;
-          if (!a.readDate) return 1;
-          if (!b.readDate) return -1;
-          return a.readDate.localeCompare(b.readDate);
-        });
-      case 'addedDateDesc':
-        return copy.sort((a, b) => (b.addedDate || '').localeCompare(a.addedDate || ''));
-      case 'addedDateAsc':
-        return copy.sort((a, b) => {
-          if (!a.addedDate && !b.addedDate) return 0;
-          if (!a.addedDate) return 1;
-          if (!b.addedDate) return -1;
-          return a.addedDate.localeCompare(b.addedDate);
-        });
-      case 'ratingDesc':
-        return copy.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
-      case 'ratingAsc':
-        return copy.sort((a, b) => (Number(a.rating) || 0) - (Number(b.rating) || 0));
-      case 'titleAsc':
-        return copy.sort((a, b) => collator.compare(a.title || '', b.title || ''));
-      case 'authorAsc':
-        return copy.sort((a, b) => collator.compare(a.author || 'んんん', b.author || 'んんん'));
-      case 'addedDesc':
-      default:
-        return copy;
-    }
-  }
-
-  // --- 空き枠ボタン・ステータス更新 ---
-  function updateRecommendationControls() {
-    const currentCount = booksData.recommendations.length;
-    const missingCount = Math.max(0, TARGET_REC_COUNT - currentCount);
-    const btnRefill = document.getElementById('btnRefillRec');
-    const statusEl = document.getElementById('recSlotStatus');
-
-    statusEl.textContent = `枠状況: ${currentCount} / ${TARGET_REC_COUNT}冊`;
-    if (missingCount > 0) {
-      btnRefill.disabled = false;
-      btnRefill.textContent = `🔄 空き枠を補充する（あと${missingCount}冊）`;
-    } else {
-      btnRefill.disabled = true;
-      btnRefill.textContent = '🔄 空き枠なし（満席）';
-    }
-  }
-
-  // --- 一覧描画 ---
-  function renderCoverHtml(book) {
-    if (book.coverUrl) {
-      return `<img src="${escapeHtml(book.coverUrl)}" class="book-cover" alt="表紙" onerror="this.outerHTML='<div class=\\'book-cover-fallback\\'><span>${escapeHtml(book.title)}</span></div>'">`;
-    }
-    return `<div class="book-cover-fallback"><span>${escapeHtml(book.title)}</span><span style="font-weight:400;opacity:0.85;">${escapeHtml(book.author || '')}</span></div>`;
-  }
-
-  function renderBooks() {
-    document.getElementById('countRead').textContent = booksData.readBooks.length;
-    document.getElementById('countWish').textContent = booksData.wishBooks.length;
-    document.getElementById('countRec').textContent = booksData.recommendations.length;
-    updateRecommendationControls();
-
-    // 1. 読んだ本（絞り込み＋並べ替え）
-    const qRead = document.getElementById('searchRead').value.toLowerCase();
-    const sortReadType = document.getElementById('sortRead').value;
-    const filteredRead = sortBookList(
-      booksData.readBooks.filter(b =>
-        (b.title + b.author + (b.review || '')).toLowerCase().includes(qRead)
-      ),
-      sortReadType
-    );
-
-    const listReadEl = document.getElementById('listRead');
-    if (filteredRead.length === 0) {
-      listReadEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">該当する「読んだ本」がありません。右上のボタンから登録してみましょう。</div>`;
-    } else {
-      listReadEl.innerHTML = filteredRead.map(b => `
-        <div class="book-card">
-          <div class="book-top">
-            ${renderCoverHtml(b)}
-            <div class="book-info">
-              <div class="book-title">${escapeHtml(b.title)}</div>
-              <div class="book-author">${escapeHtml(b.author || '著者不明')}</div>
-              <div class="stars">${'★'.repeat(b.rating || 3)}${'☆'.repeat(5 - (b.rating || 3))}</div>
-              <div class="book-meta">読了日: ${escapeHtml(b.readDate || '未設定')}</div>
-            </div>
-          </div>
-          ${b.review ? `<div class="book-review-box">${escapeHtml(b.review)}</div>` : ''}
-          <div class="card-actions">
-            <button class="btn btn-outline btn-sm" onclick="editBook('read', '${b.id}')">編集・感想</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteBook('read', '${b.id}')">削除</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    // 2. 読みたい本（絞り込み＋並べ替え）
-    const qWish = document.getElementById('searchWish').value.toLowerCase();
-    const sortWishType = document.getElementById('sortWish').value;
-    const filteredWish = sortBookList(
-      booksData.wishBooks.filter(b =>
-        (b.title + b.author + (b.wishMemo || '')).toLowerCase().includes(qWish)
-      ),
-      sortWishType
-    );
-
-    const listWishEl = document.getElementById('listWish');
-    if (filteredWish.length === 0) {
-      listWishEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">該当する「読みたい本」がありません。気になる本やAIのおすすめを追加しましょう。</div>`;
-    } else {
-      listWishEl.innerHTML = filteredWish.map(b => `
-        <div class="book-card">
-          <div class="book-top">
-            ${renderCoverHtml(b)}
-            <div class="book-info">
-              <div class="book-title">${escapeHtml(b.title)}</div>
-              <div class="book-author">${escapeHtml(b.author || '著者不明')}</div>
-              <div class="book-meta">登録日: ${escapeHtml(b.addedDate || '')}</div>
-            </div>
-          </div>
-          ${b.wishMemo ? `<div class="book-review-box">${escapeHtml(b.wishMemo)}</div>` : ''}
-          <div class="card-actions">
-            <button class="btn btn-primary btn-sm" onclick="promoteWishToRead('${b.id}')">📖 読んだ本へ移動</button>
-            <button class="btn btn-outline btn-sm" onclick="editBook('wish', '${b.id}')">編集</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteBook('wish', '${b.id}')">削除</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    // 3. おすすめの本
-    const listRecEl = document.getElementById('listRec');
-    if (booksData.recommendations.length === 0) {
-      listRecEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">リクエストを入力するか「✨ 6冊新しく選ぶ」を押すと、あなたの好みに合わせた本を提案します。</div>`;
-    } else {
-      listRecEl.innerHTML = booksData.recommendations.map((b, idx) => `
-        <div class="book-card">
-          <div class="book-top">
-            ${renderCoverHtml(b)}
-            <div class="book-info">
-              <span class="badge" style="margin-left:0;margin-bottom:4px;">${escapeHtml(b.genre || 'AI選書')}</span>
-              <div class="book-title">${escapeHtml(b.title)}</div>
-              <div class="book-author">${escapeHtml(b.author || '著者不明')}</div>
-            </div>
-          </div>
-          <div class="ai-reason-box"><strong>💡 おすすめ理由：</strong><br>${escapeHtml(b.reason || '')}</div>
-          ${b.synopsis ? `<div class="book-meta">${escapeHtml(b.synopsis)}</div>` : ''}
-          <div class="card-actions">
-            <button class="btn btn-primary btn-sm" onclick="addRecToWish(${idx})">＋ 読みたい本に追加</button>
-          </div>
-        </div>
-      `).join('');
-    }
-  }
-
-  // --- 本の登録・編集モーダル操作 ---
-  function openBookModal(type, bookObj = null, moveFromWishId = '') {
-    document.getElementById('bookForm').reset();
-    document.getElementById('apiResults').innerHTML = '';
-    document.getElementById('apiQueryInput').value = '';
-    document.getElementById('editBookId').value = bookObj ? bookObj.id : '';
-    document.getElementById('targetListType').value = type;
-    document.getElementById('moveFromWishId').value = moveFromWishId;
-
-    const isRead = type === 'read';
-    document.getElementById('readOnlyFields').classList.toggle('hidden', !isRead);
-    document.getElementById('wishOnlyFields').classList.toggle('hidden', isRead);
-    document.getElementById('modalTitle').textContent = bookObj
-      ? (moveFromWishId ? '読了記録として登録' : '本の情報を編集')
-      : (isRead ? '読んだ本を登録' : '読みたい本を登録');
-
-    if (bookObj) {
-      document.getElementById('bookTitle').value = bookObj.title || '';
-      document.getElementById('bookAuthor').value = bookObj.author || '';
-      document.getElementById('bookIsbn').value = bookObj.isbn || '';
-      document.getElementById('bookPublisher').value = bookObj.publisher || '';
-      document.getElementById('bookCoverUrl').value = bookObj.coverUrl || '';
-      document.getElementById('bookReadDate').value = bookObj.readDate || new Date().toISOString().slice(0, 10);
-      document.getElementById('bookRating').value = bookObj.rating || '4';
-      document.getElementById('bookReview').value = bookObj.review || '';
-      document.getElementById('bookWishMemo').value = bookObj.wishMemo || '';
-    } else {
-      document.getElementById('bookReadDate').value = new Date().toISOString().slice(0, 10);
-    }
-
-    document.getElementById('bookModal').classList.add('open');
-  }
-
-  function closeBookModal() {
-    stopScanner();
-    document.getElementById('bookModal').classList.remove('open');
-  }
-
-  function editBook(type, id) {
-    const list = type === 'read' ? booksData.readBooks : booksData.wishBooks;
-    const book = list.find(b => b.id === id);
-    if (book) openBookModal(type, book);
-  }
-
-  function promoteWishToRead(wishId) {
-    const book = booksData.wishBooks.find(b => b.id === wishId);
-    if (!book) return;
-    const copy = { ...book, id: '', review: book.wishMemo ? `【読前メモ】${book.wishMemo}\n` : '' };
-    openBookModal('read', copy, wishId);
-  }
-
-  async function saveBookForm(e) {
-    e.preventDefault();
-    const type = document.getElementById('targetListType').value;
-    const editId = document.getElementById('editBookId').value;
-    const moveFromWishId = document.getElementById('moveFromWishId').value;
-
-    const record = {
-      id: editId || 'b_' + Date.now(),
-      title: document.getElementById('bookTitle').value.trim(),
-      author: document.getElementById('bookAuthor').value.trim(),
-      isbn: document.getElementById('bookIsbn').value.trim(),
-      publisher: document.getElementById('bookPublisher').value.trim(),
-      coverUrl: document.getElementById('bookCoverUrl').value.trim(),
+    let currentUser = null;
+    let booksData = {
+      readBooks: [],
+      wishBooks: [],
+      recommendations: []
     };
+    let cameraStream = null;
+    let scanTimer = null;
 
-    if (type === 'read') {
-      record.readDate = document.getElementById('bookReadDate').value;
-      record.rating = parseInt(document.getElementById('bookRating').value, 10);
-      record.review = document.getElementById('bookReview').value.trim();
-
-      if (editId) {
-        const idx = booksData.readBooks.findIndex(b => b.id === editId);
-        if (idx !== -1) booksData.readBooks[idx] = record;
-      } else {
-        booksData.readBooks.unshift(record);
-      }
-
-      if (moveFromWishId) {
-        booksData.wishBooks = booksData.wishBooks.filter(b => b.id !== moveFromWishId);
-      }
-    } else {
-      record.wishMemo = document.getElementById('bookWishMemo').value.trim();
-      record.addedDate = new Date().toISOString().slice(0, 10);
-
-      if (editId) {
-        const idx = booksData.wishBooks.findIndex(b => b.id === editId);
-        if (idx !== -1) booksData.wishBooks[idx] = { ...booksData.wishBooks[idx], ...record };
-      } else {
-        booksData.wishBooks.unshift(record);
-      }
+    function normalizeBookTitle(title) {
+      return String(title || '')
+        .toLowerCase()
+        .replace(/[【】［］\[\]（）()「」『』・\s :：！!？?、。－―‐─ー/／]/g, '');
     }
 
-    closeBookModal();
-    await syncToDrive();
-  }
-
-  async function deleteBook(type, id) {
-    if (!confirm('この本をリストから削除しますか？')) return;
-    if (type === 'read') {
-      booksData.readBooks = booksData.readBooks.filter(b => b.id !== id);
-    } else {
-      booksData.wishBooks = booksData.wishBooks.filter(b => b.id !== id);
-    }
-    await syncToDrive();
-  }
-
-  // --- AIおすすめ本 取得・手動補充・読みたい本への追加 ---
-  async function fetchAiRecommendations(fillMissingOnly = false) {
-    const selectedModel = getSelectedAiModel();
-    saveModelPreference();
-
-    const requestText = document.getElementById('aiRequestInput').value.trim();
-    const currentList = booksData.recommendations || [];
-    const neededCount = fillMissingOnly
-      ? Math.max(0, TARGET_REC_COUNT - currentList.length)
-      : TARGET_REC_COUNT;
-
-    if (fillMissingOnly && neededCount === 0) {
-      showToast('おすすめ本の空き枠はありません');
-      return;
+    function showLoading(text = '処理中...') {
+      document.getElementById('loadingText').textContent = text;
+      document.getElementById('loadingOverlay').style.display = 'flex';
     }
 
-    const existingTitles = [
-      ...booksData.readBooks.map(b => b.title),
-      ...booksData.wishBooks.map(b => b.title),
-      ...(fillMissingOnly ? currentList.map(b => b.title) : [])
-    ].filter(Boolean);
+    function hideLoading() {
+      document.getElementById('loadingOverlay').style.display = 'none';
+    }
 
-    const modeLabel = fillMissingOnly ? `空き枠${neededCount}冊を補充` : `${neededCount}冊を選書`;
-    showLoading(`${selectedModel} で${modeLabel}中...`);
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2800);
+    }
 
-    try {
-      const res = await callGasApi('recommend', {
-        token: currentUser.token,
-        model: selectedModel,
-        count: neededCount,
-        requestText,
-        existingTitles
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function callGasApi(action, payload = {}) {
+      const response = await fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
       });
+      const json = await response.json();
+      if (json.status !== 'success') {
+        throw new Error(json.message || 'API通信エラーが発生しました');
+      }
+      return json.data;
+    }
 
-      const fetchedRecs = Array.isArray(res) ? res : (res.recommendations || []);
-      const usedModel = res.usedModel || selectedModel;
+    function switchAuthTab(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabRegister').classList.toggle('active', !isLogin);
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('registerForm').classList.toggle('hidden', isLogin);
+    }
 
-      if (fetchedRecs.length === 0) {
-        alert('おすすめ本が取得できませんでした。モデルやリクエスト内容を変えて再度お試しください。');
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const userId = document.getElementById('loginUserId').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      showLoading('ログイン中...');
+      try {
+        const res = await callGasApi('login', { userId, password });
+        currentUser = res;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+        await loadUserData();
+        showMainView();
+        showToast(`${currentUser.displayName} さん、おかえりなさい！`);
+      } catch (err) {
+        alert('ログインエラー: ' + err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const userId = document.getElementById('regUserId').value.trim();
+      const displayName = document.getElementById('regDisplayName').value.trim();
+      const password = document.getElementById('regPassword').value;
+      showLoading('アカウント作成中...');
+      try {
+        const res = await callGasApi('register', { userId, displayName, password });
+        currentUser = res;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+        await loadUserData();
+        showMainView();
+        showToast('アカウントを作成しました！');
+      } catch (err) {
+        alert('登録エラー: ' + err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem(SESSION_KEY);
+      document.getElementById('userBar').classList.add('hidden');
+      document.getElementById('mainSection').classList.add('hidden');
+      document.getElementById('authSection').classList.remove('hidden');
+    }
+
+    function showMainView() {
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('mainSection').classList.remove('hidden');
+      document.getElementById('userBar').classList.remove('hidden');
+      document.getElementById('displayNameBadge').textContent = `${currentUser.displayName} (@${currentUser.userId})`;
+      restoreModelPreference();
+      renderAll();
+    }
+
+    async function loadUserData() {
+      const res = await callGasApi('getData', { token: currentUser.token });
+      const fetched = res.booksData || {};
+      booksData = {
+        readBooks: Array.isArray(fetched.readBooks) ? fetched.readBooks : [],
+        wishBooks: Array.isArray(fetched.wishBooks) ? fetched.wishBooks : [],
+        recommendations: Array.isArray(fetched.recommendations) ? fetched.recommendations : []
+      };
+    }
+
+    async function syncToDrive() {
+      if (!currentUser) return;
+      showLoading('Googleドライブへ保存中...');
+      try {
+        await callGasApi('saveData', { token: currentUser.token, booksData });
+        renderAll();
+        showToast('ドライブに保存しました');
+      } catch (err) {
+        alert('保存エラー: ' + err.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function switchMainTab(tabName) {
+      const tabs = ['recommend', 'read', 'wish', 'add'];
+      tabs.forEach(t => {
+        document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1))
+          .classList.toggle('active', t === tabName);
+        document.getElementById('section' + t.charAt(0).toUpperCase() + t.slice(1))
+          .classList.toggle('hidden', t !== tabName);
+      });
+    }
+
+    function restoreModelPreference() {
+      const savedModel = localStorage.getItem(MODEL_PREF_KEY);
+      const selectEl = document.getElementById('aiModelSelect');
+      if (savedModel && [...selectEl.options].some(o => o.value === savedModel)) {
+        selectEl.value = savedModel;
+      }
+    }
+
+    function saveModelPreference() {
+      const selectEl = document.getElementById('aiModelSelect');
+      localStorage.setItem(MODEL_PREF_KEY, selectEl.value);
+    }
+
+    function getSelectedAiModel() {
+      return document.getElementById('aiModelSelect').value;
+    }
+
+    function updateRecommendSlotStatus() {
+      const currentCount = (booksData.recommendations || []).length;
+      const missingCount = Math.max(0, TARGET_REC_COUNT - currentCount);
+      document.getElementById('recSlotStatus').textContent =
+        `表示中: ${currentCount} / ${TARGET_REC_COUNT} 冊（空き枠: ${missingCount}）`;
+      document.getElementById('btnFillSlots').disabled = missingCount === 0;
+    }
+
+    async function fetchAiRecommendations(fillMissingOnly = false) {
+      const selectedModel = getSelectedAiModel();
+      saveModelPreference();
+
+      const requestText = document.getElementById('aiRequestInput').value.trim();
+      const currentList = booksData.recommendations || [];
+      const neededCount = fillMissingOnly
+        ? Math.max(0, TARGET_REC_COUNT - currentList.length)
+        : TARGET_REC_COUNT;
+
+      if (fillMissingOnly && neededCount === 0) {
+        showToast('おすすめ本の空き枠はありません');
         return;
       }
 
-      const trimmedRecs = fetchedRecs.slice(0, neededCount);
+      const existingTitles = [
+        ...booksData.readBooks.map(b => b.title),
+        ...booksData.wishBooks.map(b => b.title),
+        ...(fillMissingOnly ? currentList.map(b => b.title) : [])
+      ].filter(Boolean);
 
-      for (let item of trimmedRecs) {
-        if (item.isbn) {
-          const found = await fetchByIsbnOnly(item.isbn);
-          if (found && found.coverUrl) item.coverUrl = found.coverUrl;
+      const excludedNormSet = new Set(existingTitles.map(normalizeBookTitle).filter(Boolean));
+
+      const modeLabel = fillMissingOnly ? `空き枠${neededCount}冊を補充` : `${neededCount}冊を選書`;
+      showLoading(`${selectedModel} で${modeLabel}中...`);
+
+      try {
+        const res = await callGasApi('recommend', {
+          token: currentUser.token,
+          model: selectedModel,
+          count: neededCount,
+          requestText,
+          existingTitles
+        });
+
+        const fetchedRecs = Array.isArray(res) ? res : (res.recommendations || []);
+        const usedModel = res.usedModel || selectedModel;
+
+        const uniqueRecs = [];
+        const seenBatchNorm = new Set();
+        for (const item of fetchedRecs) {
+          if (!item || !item.title) continue;
+          const norm = normalizeBookTitle(item.title);
+          if (!norm || excludedNormSet.has(norm) || seenBatchNorm.has(norm)) continue;
+          seenBatchNorm.add(norm);
+          uniqueRecs.push(item);
         }
-        if (!item.coverUrl) {
-          const byTitle = await fetchGoogleBooks(`${item.title} ${item.author}`);
-          if (byTitle.length > 0 && byTitle[0].coverUrl) {
-            item.coverUrl = byTitle[0].coverUrl;
-            if (!item.isbn) item.isbn = byTitle[0].isbn;
+
+        if (uniqueRecs.length === 0) {
+          alert('読んだ本・読みたい本と重複しないおすすめ本が見つかりませんでした。リクエスト内容を変えて再度お試しください。');
+          return;
+        }
+
+        const trimmedRecs = uniqueRecs.slice(0, neededCount);
+
+        for (let item of trimmedRecs) {
+          if (item.isbn) {
+            const found = await fetchByIsbnOnly(item.isbn);
+            if (found && found.coverUrl) item.coverUrl = found.coverUrl;
+          }
+          if (!item.coverUrl) {
+            const byTitle = await fetchGoogleBooks(`${item.title} ${item.author || ''}`);
+            if (byTitle.length > 0 && byTitle[0].coverUrl) {
+              item.coverUrl = byTitle[0].coverUrl;
+              if (!item.isbn) item.isbn = byTitle[0].isbn;
+            }
           }
         }
-      }
 
-      if (fillMissingOnly) {
-        booksData.recommendations = [...currentList, ...trimmedRecs];
-      } else {
-        booksData.recommendations = trimmedRecs;
-      }
-
-      await syncToDrive();
-      showToast(`AI (${usedModel}) で${trimmedRecs.length}冊を${fillMissingOnly ? '補充' : '提案'}しました！`);
-    } catch (err) {
-      alert('おすすめ生成エラー: ' + err.message);
-    } finally {
-      hideLoading();
-    }
-  }
-
-  async function addRecToWish(idx) {
-    const rec = booksData.recommendations[idx];
-    if (!rec) return;
-
-    if (booksData.wishBooks.some(b => b.title === rec.title)) {
-      showToast('既に「読みたい本」に登録されています');
-      return;
-    }
-
-    booksData.wishBooks.unshift({
-      id: 'b_' + Date.now(),
-      title: rec.title,
-      author: rec.author || '',
-      isbn: rec.isbn || '',
-      publisher: '',
-      coverUrl: rec.coverUrl || '',
-      wishMemo: `【AIおすすめ】${rec.reason}`,
-      addedDate: new Date().toISOString().slice(0, 10)
-    });
-
-    // おすすめリストから外して空き枠を作る
-    booksData.recommendations.splice(idx, 1);
-
-    await syncToDrive();
-    showToast(`『${rec.title}』を読みたい本へ移動しました`);
-  }
-
-  // =========================================================================
-  // カメラJAN(ISBN)スキャン ＆ 3段階書誌・表紙画像取得ロジック
-  // =========================================================================
-  function toggleScanner() {
-    if (isScanning) {
-      stopScanner();
-    } else {
-      startScanner();
-    }
-  }
-
-  function startScanner() {
-    const readerEl = document.getElementById('reader');
-    readerEl.style.display = 'block';
-    document.getElementById('btnScanToggle').textContent = '⏹ 停止';
-    isScanning = true;
-
-    html5QrcodeScanner = new Html5Qrcode("reader");
-    html5QrcodeScanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 120 } },
-      (decodedText) => {
-        const cleanCode = decodedText.replace(/[^0-9]/g, '');
-        if (/^(978|979)\d{10}$/.test(cleanCode)) {
-          stopScanner();
-          document.getElementById('apiQueryInput').value = cleanCode;
-          showToast(`ISBN読み取り成功: ${cleanCode}`);
-          searchBookInfo();
+        if (fillMissingOnly) {
+          booksData.recommendations = [...currentList, ...trimmedRecs];
+        } else {
+          booksData.recommendations = trimmedRecs;
         }
-      },
-      (errorMessage) => {}
-    ).catch(err => {
-      alert('カメラの起動に失敗しました。HTTPS環境でアクセスしているか、カメラ権限が許可されているか確認してください。\n' + err);
-      stopScanner();
-    });
-  }
 
-  function stopScanner() {
-    if (html5QrcodeScanner && isScanning) {
-      html5QrcodeScanner.stop().then(() => {
-        html5QrcodeScanner.clear();
-      }).catch(() => {});
-    }
-    isScanning = false;
-    document.getElementById('reader').style.display = 'none';
-    document.getElementById('btnScanToggle').textContent = '📷 カメラ';
-  }
-
-  async function searchBookInfo() {
-    const rawQuery = document.getElementById('apiQueryInput').value.trim();
-    if (!rawQuery) return;
-
-    const resultsEl = document.getElementById('apiResults');
-    resultsEl.innerHTML = '<div style="font-size:0.85rem;color:var(--text-muted);">書誌データベースを検索中...</div>';
-
-    const cleanDigits = rawQuery.replace(/[-\s]/g, '');
-    let candidates = [];
-
-    if (/^(978|979)\d{10}$/.test(cleanDigits) || /^\d{9}[\dX]$/.test(cleanDigits)) {
-      const exact = await fetchByIsbnOnly(cleanDigits);
-      if (exact) candidates.push(exact);
-    }
-
-    const gBooks = await fetchGoogleBooks(rawQuery);
-    gBooks.forEach(item => {
-      if (!candidates.some(c => c.title === item.title && c.author === item.author)) {
-        candidates.push(item);
+        await syncToDrive();
+        showToast(`AI (${usedModel}) で${trimmedRecs.length}冊を${fillMissingOnly ? '補充' : '提案'}しました！`);
+      } catch (err) {
+        alert('おすすめ生成エラー: ' + err.message);
+      } finally {
+        hideLoading();
       }
-    });
-
-    if (candidates.length === 0) {
-      resultsEl.innerHTML = '<div style="font-size:0.85rem;color:var(--danger);">該当する書籍が見つかりませんでした。下のフォームへ直接入力してください。</div>';
-      return;
     }
 
-    resultsEl.innerHTML = candidates.map((c, i) => `
-      <div class="api-item" onclick='applyCandidate(${JSON.stringify(c).replace(/'/g, "&#39;")})'>
-        ${c.coverUrl ? `<img src="${c.coverUrl}" alt="">` : `<div style="width:40px;height:56px;background:#dce4d9;border-radius:3px;"></div>`}
-        <div style="font-size:0.83rem;line-height:1.35;">
-          <strong>${escapeHtml(c.title)}</strong><br>
-          <span style="color:var(--text-muted);">${escapeHtml(c.author)} / ${escapeHtml(c.publisher)}</span>
-        </div>
-      </div>
-    `).join('');
+    function renderRecommendations() {
+      updateRecommendSlotStatus();
+      const container = document.getElementById('recommendList');
+      const list = booksData.recommendations || [];
+      if (list.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-sub);">おすすめ本はまだありません。「6冊を新規選書」を押して提案を受け取りましょう。</p>';
+        return;
+      }
 
-    if (candidates.length === 1) {
-      applyCandidate(candidates[0]);
+      container.innerHTML = list.map((book, idx) => {
+        const coverHtml = book.coverUrl
+          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
+          : `<div class="book-cover-placeholder">No Cover</div>`;
+        return `
+          <div class="book-card">
+            <div class="book-top">
+              ${coverHtml}
+              <div>
+                <div class="book-title">${escapeHtml(book.title)}</div>
+                <div class="book-meta">${escapeHtml(book.author || '著者不明')} / ${escapeHtml(book.genre || '一般')}</div>
+                <div class="book-meta" style="font-size:0.78rem;">${escapeHtml(book.synopsis || '')}</div>
+              </div>
+            </div>
+            <div class="book-review"><strong>おすすめ理由：</strong>${escapeHtml(book.reason || '')}</div>
+            <div class="book-actions">
+              <button class="btn-primary btn-sm" onclick="moveRecToWish(${idx})">読みたいに追加</button>
+              <button class="btn-outline btn-sm" onclick="dismissRec(${idx})">見送る</button>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
-  }
 
-  async function fetchByIsbnOnly(isbn) {
-    try {
-      const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${isbn}`);
+    async function moveRecToWish(index) {
+      const target = booksData.recommendations[index];
+      if (!target) return;
+      const targetNorm = normalizeBookTitle(target.title);
+      const alreadyInWish = booksData.wishBooks.some(b => normalizeBookTitle(b.title) === targetNorm);
+
+      if (!alreadyInWish) {
+        booksData.wishBooks.unshift({
+          id: 'wish_' + Date.now() + '_' + index,
+          title: target.title,
+          author: target.author || '',
+          isbn: target.isbn || '',
+          genre: target.genre || '',
+          coverUrl: target.coverUrl || '',
+          addedAt: new Date().toISOString()
+        });
+      }
+      booksData.recommendations.splice(index, 1);
+      await syncToDrive();
+      showToast(`「${target.title}」を読みたい本に追加しました`);
+    }
+
+    async function dismissRec(index) {
+      const target = booksData.recommendations[index];
+      if (!target) return;
+      booksData.recommendations.splice(index, 1);
+      await syncToDrive();
+      showToast(`「${target.title}」を一覧から外しました`);
+    }
+
+    function renderStars(rating) {
+      const n = Number(rating) || 3;
+      return '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
+    }
+
+    function renderReadBooks() {
+      const query = (document.getElementById('readSearchInput').value || '').trim().toLowerCase();
+      const minRating = Number(document.getElementById('readRatingFilter').value) || 0;
+      const sortBy = document.getElementById('readSortSelect').value;
+
+      let list = [...(booksData.readBooks || [])];
+      if (query) {
+        list = list.filter(b =>
+          (b.title || '').toLowerCase().includes(query) ||
+          (b.author || '').toLowerCase().includes(query) ||
+          (b.review || '').toLowerCase().includes(query)
+        );
+      }
+      if (minRating > 0) {
+        list = list.filter(b => (Number(b.rating) || 0) >= minRating);
+      }
+
+      list.sort((a, b) => {
+        if (sortBy === 'ratingDesc') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+        if (sortBy === 'titleAsc') return (a.title || '').localeCompare(b.title || '', 'ja');
+        if (sortBy === 'authorAsc') return (a.author || '').localeCompare(b.author || '', 'ja');
+        return String(b.addedAt || '').localeCompare(String(a.addedAt || ''));
+      });
+
+      const container = document.getElementById('readBookList');
+      if (list.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-sub);">該当する「読んだ本」はありません。</p>';
+        return;
+      }
+
+      container.innerHTML = list.map(book => {
+        const coverHtml = book.coverUrl
+          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
+          : `<div class="book-cover-placeholder">No Cover</div>`;
+        return `
+          <div class="book-card">
+            <div class="book-top">
+              ${coverHtml}
+              <div>
+                <div class="book-title">${escapeHtml(book.title)}</div>
+                <div class="book-meta">${escapeHtml(book.author || '著者不明')} / ${escapeHtml(book.genre || '一般')}</div>
+                <div class="rating-stars">${renderStars(book.rating)} (${book.rating || 3})</div>
+              </div>
+            </div>
+            ${book.review ? `<div class="book-review">${escapeHtml(book.review)}</div>` : ''}
+            <div class="book-actions">
+              <button class="btn-danger" onclick="deleteBook('readBooks', '${escapeHtml(book.id)}')">削除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateWishGenreOptions() {
+      const select = document.getElementById('wishGenreFilter');
+      const current = select.value;
+      const genres = Array.from(new Set(
+        (booksData.wishBooks || []).map(b => (b.genre || '').trim()).filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, 'ja'));
+
+      select.innerHTML = '<option value="">すべてのジャンル</option>' +
+        genres.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+      if (genres.includes(current)) select.value = current;
+    }
+
+    function renderWishBooks() {
+      updateWishGenreOptions();
+      const query = (document.getElementById('wishSearchInput').value || '').trim().toLowerCase();
+      const genre = document.getElementById('wishGenreFilter').value;
+      const sortBy = document.getElementById('wishSortSelect').value;
+
+      let list = [...(booksData.wishBooks || [])];
+      if (query) {
+        list = list.filter(b =>
+          (b.title || '').toLowerCase().includes(query) ||
+          (b.author || '').toLowerCase().includes(query) ||
+          (b.genre || '').toLowerCase().includes(query)
+        );
+      }
+      if (genre) {
+        list = list.filter(b => (b.genre || '') === genre);
+      }
+
+      list.sort((a, b) => {
+        if (sortBy === 'titleAsc') return (a.title || '').localeCompare(b.title || '', 'ja');
+        if (sortBy === 'authorAsc') return (a.author || '').localeCompare(b.author || '', 'ja');
+        return String(b.addedAt || '').localeCompare(String(a.addedAt || ''));
+      });
+
+      const container = document.getElementById('wishBookList');
+      if (list.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-sub);">該当する「読みたい本」はありません。</p>';
+        return;
+      }
+
+      container.innerHTML = list.map(book => {
+        const coverHtml = book.coverUrl
+          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
+          : `<div class="book-cover-placeholder">No Cover</div>`;
+        return `
+          <div class="book-card">
+            <div class="book-top">
+              ${coverHtml}
+              <div>
+                <div class="book-title">${escapeHtml(book.title)}</div>
+                <div class="book-meta">${escapeHtml(book.author || '著者不明')} / ${escapeHtml(book.genre || '一般')}</div>
+              </div>
+            </div>
+            <div class="book-actions">
+              <button class="btn-primary btn-sm" onclick="promoteWishToRead('${escapeHtml(book.id)}')">読了に移動</button>
+              <button class="btn-danger" onclick="deleteBook('wishBooks', '${escapeHtml(book.id)}')">削除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function promoteWishToRead(id) {
+      const idx = booksData.wishBooks.findIndex(b => b.id === id);
+      if (idx === -1) return;
+      const [book] = booksData.wishBooks.splice(idx, 1);
+      booksData.readBooks.unshift({
+        ...book,
+        id: 'read_' + Date.now(),
+        rating: 4,
+        review: '',
+        addedAt: new Date().toISOString()
+      });
+      await syncToDrive();
+      showToast(`「${book.title}」を読んだ本に移動しました`);
+    }
+
+    async function deleteBook(listKey, id) {
+      booksData[listKey] = (booksData[listKey] || []).filter(b => b.id !== id);
+      await syncToDrive();
+      showToast('削除しました');
+    }
+
+    async function handleAddBookSubmit(e) {
+      e.preventDefault();
+      const listType = document.getElementById('addListType').value;
+      const newBook = {
+        id: listType + '_' + Date.now(),
+        title: document.getElementById('addTitle').value.trim(),
+        author: document.getElementById('addAuthor').value.trim(),
+        isbn: document.getElementById('addIsbn').value.trim(),
+        genre: document.getElementById('addGenre').value.trim(),
+        rating: Number(document.getElementById('addRating').value) || 3,
+        coverUrl: document.getElementById('addCoverUrl').value.trim(),
+        review: document.getElementById('addReview').value.trim(),
+        addedAt: new Date().toISOString()
+      };
+
+      if (!newBook.title) return;
+
+      if (listType === 'read') {
+        booksData.readBooks.unshift(newBook);
+      } else {
+        booksData.wishBooks.unshift(newBook);
+      }
+
+      e.target.reset();
+      await syncToDrive();
+      showToast(`「${newBook.title}」を追加しました`);
+    }
+
+    async function fetchGoogleBooks(query) {
+      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&langRestrict=ja`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
       const data = await res.json();
-      if (data && data[0] && data[0].summary) {
-        const s = data[0].summary;
-        let cover = s.cover || `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`;
-        return {
-          title: s.title || '',
-          author: s.author || '',
-          publisher: s.publisher || '',
-          isbn: s.isbn || isbn,
-          coverUrl: cover
-        };
-      }
-    } catch (e) {}
-
-    const gb = await fetchGoogleBooks(`isbn:${isbn}`);
-    if (gb.length > 0) {
-      if (!gb[0].coverUrl) {
-        gb[0].coverUrl = `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`;
-      }
-      return gb[0];
-    }
-
-    return null;
-  }
-
-  async function fetchGoogleBooks(query) {
-    try {
-      const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8`);
-      const data = await res.json();
-      if (!data.items) return [];
+      if (!Array.isArray(data.items)) return [];
 
       return data.items.map(item => {
         const info = item.volumeInfo || {};
-        const ids = info.industryIdentifiers || [];
-        const isbn13 = ids.find(x => x.type === 'ISBN_13');
-        let thumb = info.imageLinks ? (info.imageLinks.thumbnail || info.imageLinks.smallThumbnail) : '';
-        if (thumb) thumb = thumb.replace('http://', 'https://');
-
+        const identifiers = info.industryIdentifiers || [];
+        const isbn13 = identifiers.find(i => i.type === 'ISBN_13');
+        const isbn10 = identifiers.find(i => i.type === 'ISBN_10');
+        const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
+        const coverUrl = rawThumb.replace(/^http:\/\//i, 'https://');
         return {
           title: info.title || '',
-          author: (info.authors || []).join(', '),
-          publisher: info.publisher || '',
-          isbn: isbn13 ? isbn13.identifier : '',
-          coverUrl: thumb
+          author: Array.isArray(info.authors) ? info.authors.join(', ') : '',
+          isbn: isbn13 ? isbn13.identifier : (isbn10 ? isbn10.identifier : ''),
+          genre: Array.isArray(info.categories) && info.categories.length > 0 ? info.categories[0] : '',
+          coverUrl
         };
-      });
-    } catch (e) {
-      return [];
+      }).filter(b => b.title);
     }
-  }
 
-  function applyCandidate(c) {
-    document.getElementById('bookTitle').value = c.title || '';
-    document.getElementById('bookAuthor').value = c.author || '';
-    document.getElementById('bookIsbn').value = c.isbn || '';
-    document.getElementById('bookPublisher').value = c.publisher || '';
-    document.getElementById('bookCoverUrl').value = c.coverUrl || '';
-    showToast('書籍情報をフォームに反映しました');
-  }
+    async function fetchByIsbnOnly(isbn) {
+      const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
+      if (!cleanIsbn) return null;
+      const list = await fetchGoogleBooks(`isbn:${cleanIsbn}`);
+      return list[0] || null;
+    }
 
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-</script>
+    async function searchBookInfo() {
+      const q = document.getElementById('bookLookupQuery').value.trim();
+      if (!q) return;
+      showLoading('書籍情報を検索中...');
+      try {
+        const results = await fetchGoogleBooks(q);
+        const container = document.getElementById('lookupResults');
+        if (results.length === 0) {
+          container.innerHTML = '<p style="color: var(--text-sub);">該当する書籍が見つかりませんでした。</p>';
+          return;
+        }
+        container.innerHTML = results.map((b, i) => `
+          <div class="book-card">
+            <div class="book-top">
+              ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" class="book-cover" />` : `<div class="book-cover-placeholder">No Cover</div>`}
+              <div>
+                <div class="book-title">${escapeHtml(b.title)}</div>
+                <div class="book-meta">${escapeHtml(b.author || '著者不明')}</div>
+                <div class="book-meta">ISBN: ${escapeHtml(b.isbn || '-')}</div>
+              </div>
+            </div>
+            <div class="book-actions">
+              <button class="btn-outline btn-sm" onclick='applyLookupToForm(${JSON.stringify(b).replace(/'/g, "&#39;")})'>フォームに反映</button>
+            </div>
+          </div>
+        `).join('');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function applyLookupToForm(book) {
+      document.getElementById('addTitle').value = book.title || '';
+      document.getElementById('addAuthor').value = book.author || '';
+      document.getElementById('addIsbn').value = book.isbn || '';
+      document.getElementById('addGenre').value = book.genre || '';
+      document.getElementById('addCoverUrl').value = book.coverUrl || '';
+      showToast('入力フォームに反映しました');
+    }
+
+    async function openIsbnCamera() {
+      document.getElementById('cameraModal').style.display = 'flex';
+      const video = document.getElementById('cameraPreview');
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }
+        });
+        video.srcObject = cameraStream;
+
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8'] });
+          scanTimer = setInterval(async () => {
+            if (video.readyState < 2) return;
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes.length > 0) {
+                const raw = barcodes[0].rawValue || '';
+                if (/^97[89]\d{10}$/.test(raw)) {
+                  closeIsbnCamera();
+                  document.getElementById('manualIsbnInput').value = raw;
+                  await lookupManualIsbn();
+                }
+              }
+            } catch (_) {}
+          }, 500);
+        }
+      } catch (err) {
+        showToast('カメラを起動できませんでした。手入力をご利用ください。');
+      }
+    }
+
+    function closeIsbnCamera() {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+      document.getElementById('cameraModal').style.display = 'none';
+    }
+
+    async function lookupManualIsbn() {
+      const isbn = document.getElementById('manualIsbnInput').value.trim();
+      if (!isbn) return;
+      closeIsbnCamera();
+      showLoading('ISBNから書籍情報を取得中...');
+      try {
+        const found = await fetchByIsbnOnly(isbn);
+        if (found) {
+          applyLookupToForm(found);
+        } else {
+          document.getElementById('addIsbn').value = isbn;
+          showToast('書籍情報が見つかりませんでしたがISBNを入力しました');
+        }
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderAll() {
+      renderRecommendations();
+      renderReadBooks();
+      renderWishBooks();
+    }
+
+    (async function init() {
+      const savedSession = localStorage.getItem(SESSION_KEY);
+      if (savedSession) {
+        try {
+          currentUser = JSON.parse(savedSession);
+          if (currentUser && currentUser.token) {
+            showLoading('データを読み込み中...');
+            await loadUserData();
+            showMainView();
+            hideLoading();
+          }
+        } catch (_) {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      }
+    })();
+  </script>
 </body>
 </html>
