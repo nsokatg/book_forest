@@ -380,6 +380,18 @@
       min-width: 220px;
     }
 
+    .ai-custom-input {
+      width: auto;
+      min-width: 240px;
+      padding: 8px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      background-color: #fff;
+      color: var(--text-main);
+    }
+
     .status-pill {
       display: inline-block;
       font-size: 0.8rem;
@@ -540,11 +552,19 @@
           <textarea id="aiRequestInput" placeholder="例：休日の午後に落ち着いて読めるエッセイや短編小説。重すぎる展開は控えめで。"></textarea>
         </div>
         <div class="ai-controls">
-          <select id="aiModelSelect" title="使用Geminiモデル">
+          <select id="aiModelSelect" title="使用Geminiモデル" onchange="handleModelSelectChange()">
             <option value="gemini-3.8-flash">gemini-3.8-flash（標準・高速）</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro（高精度）</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（軽量・高速）</option>
+            <option value="custom">手入力（カスタム指定）</option>
           </select>
+          <input
+            type="text"
+            id="aiCustomModelInput"
+            class="ai-custom-input hidden"
+            placeholder="モデル名を入力（例：gemini-3.8-pro）"
+            oninput="saveModelPreference()"
+          />
           <button class="btn-accent" onclick="fetchAiRecommendations(false)">6冊を新規選書</button>
           <button id="btnFillSlots" class="btn-outline" onclick="fetchAiRecommendations(true)">空き枠を補充</button>
         </div>
@@ -685,10 +705,11 @@
   <div id="toast"></div>
 
   <script>
-    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyTnRKvpUMrY8qKVkdB88hwu2qWiQ9HW0rQ58255PyxIKTOGuewSNvIkjypNM2kRh907A/exec';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzLUG-NibrRX2gupMJmn2fQ3jre_UrCRy8cu_QsdHUL3ItG_sh6Y08xjGnIR7nUIejfiA/exec';
     const TARGET_REC_COUNT = 6;
     const SESSION_KEY = 'honomori_session_v1';
     const MODEL_PREF_KEY = 'honomori_ai_model_v1';
+    const CUSTOM_MODEL_PREF_KEY = 'honomori_ai_custom_model_v1';
 
     let currentUser = null;
     let booksData = {
@@ -849,21 +870,67 @@
       });
     }
 
-    function restoreModelPreference() {
-      const savedModel = localStorage.getItem(MODEL_PREF_KEY);
+    function handleModelSelectChange() {
       const selectEl = document.getElementById('aiModelSelect');
+      const customInput = document.getElementById('aiCustomModelInput');
+      const isCustom = selectEl.value === 'custom';
+      customInput.classList.toggle('hidden', !isCustom);
+      if (isCustom) {
+        customInput.focus();
+      }
+      saveModelPreference();
+    }
+
+    function restoreModelPreference() {
+      const savedModel = (localStorage.getItem(MODEL_PREF_KEY) || '').trim();
+      const savedCustom = (localStorage.getItem(CUSTOM_MODEL_PREF_KEY) || '').trim();
+      const selectEl = document.getElementById('aiModelSelect');
+      const customInput = document.getElementById('aiCustomModelInput');
+
+      if (savedCustom) {
+        customInput.value = savedCustom;
+      }
+
       if (savedModel && [...selectEl.options].some(o => o.value === savedModel)) {
         selectEl.value = savedModel;
+        customInput.classList.toggle('hidden', savedModel !== 'custom');
+      } else if (savedModel) {
+        selectEl.value = 'custom';
+        customInput.value = savedModel;
+        customInput.classList.remove('hidden');
+      } else {
+        selectEl.value = 'gemini-3.8-flash';
+        customInput.classList.add('hidden');
       }
     }
 
     function saveModelPreference() {
       const selectEl = document.getElementById('aiModelSelect');
-      localStorage.setItem(MODEL_PREF_KEY, selectEl.value);
+      const customInput = document.getElementById('aiCustomModelInput');
+      const customVal = customInput.value.trim();
+
+      if (customVal) {
+        localStorage.setItem(CUSTOM_MODEL_PREF_KEY, customVal);
+      }
+
+      if (selectEl.value === 'custom') {
+        localStorage.setItem(MODEL_PREF_KEY, customVal || 'custom');
+      } else {
+        localStorage.setItem(MODEL_PREF_KEY, selectEl.value);
+      }
     }
 
     function getSelectedAiModel() {
-      return document.getElementById('aiModelSelect').value;
+      const selectEl = document.getElementById('aiModelSelect');
+      const customInput = document.getElementById('aiCustomModelInput');
+      if (selectEl.value === 'custom') {
+        const customModel = customInput.value.trim();
+        if (!customModel) {
+          throw new Error('手入力のAIモデル名を入力してください。');
+        }
+        return customModel;
+      }
+      return selectEl.value;
     }
 
     function updateRecommendSlotStatus() {
@@ -1061,7 +1128,13 @@
     }
 
     async function fetchAiRecommendations(fillMissingOnly = false) {
-      const selectedModel = getSelectedAiModel();
+      let selectedModel;
+      try {
+        selectedModel = getSelectedAiModel();
+      } catch (err) {
+        alert(err.message);
+        return;
+      }
       saveModelPreference();
 
       const requestText = document.getElementById('aiRequestInput').value.trim();
