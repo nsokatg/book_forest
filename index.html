@@ -186,7 +186,7 @@
       color: #fff;
     }
 
-    /* アクションバー */
+    /* アクションバー・絞り込み・並べ替え */
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -195,10 +195,24 @@
       align-items: center;
       margin-bottom: 18px;
     }
+    .filter-sort-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex: 1;
+      min-width: 240px;
+    }
     .search-input {
       flex: 1;
-      min-width: 200px;
-      max-width: 360px;
+      min-width: 180px;
+      max-width: 300px;
+    }
+    .sort-select {
+      width: auto;
+      min-width: 175px;
+      background-color: var(--bg-card);
+      font-size: 0.88rem;
+      padding: 9px 10px;
     }
 
     /* AIモデル選択バー */
@@ -525,7 +539,18 @@
     <!-- 1. 読んだ本パート -->
     <div id="viewRead">
       <div class="toolbar">
-        <input type="text" id="searchRead" class="search-input" placeholder="書名・著者・感想で絞り込み..." oninput="renderBooks()">
+        <div class="filter-sort-group">
+          <input type="text" id="searchRead" class="search-input" placeholder="書名・著者・感想で絞り込み..." oninput="renderBooks()">
+          <select id="sortRead" class="sort-select" onchange="renderBooks()" title="並べ替え">
+            <option value="addedDesc">登録順（新しい順）</option>
+            <option value="readDateDesc">読了日が新しい順</option>
+            <option value="readDateAsc">読了日が古い順</option>
+            <option value="ratingDesc">評価が高い順（★5→1）</option>
+            <option value="ratingAsc">評価が低い順（★1→5）</option>
+            <option value="titleAsc">タイトル順（昇順）</option>
+            <option value="authorAsc">著者名順（昇順）</option>
+          </select>
+        </div>
         <button class="btn btn-primary" onclick="openBookModal('read')">＋ 読んだ本を登録</button>
       </div>
       <div id="listRead" class="book-grid"></div>
@@ -534,7 +559,16 @@
     <!-- 2. 読みたい本パート -->
     <div id="viewWish" class="hidden">
       <div class="toolbar">
-        <input type="text" id="searchWish" class="search-input" placeholder="書名・著者・メモで絞り込み..." oninput="renderBooks()">
+        <div class="filter-sort-group">
+          <input type="text" id="searchWish" class="search-input" placeholder="書名・著者・メモで絞り込み..." oninput="renderBooks()">
+          <select id="sortWish" class="sort-select" onchange="renderBooks()" title="並べ替え">
+            <option value="addedDesc">登録順（新しい順）</option>
+            <option value="addedDateDesc">登録日が新しい順</option>
+            <option value="addedDateAsc">登録日が古い順</option>
+            <option value="titleAsc">タイトル順（昇順）</option>
+            <option value="authorAsc">著者名順（昇順）</option>
+          </select>
+        </div>
         <button class="btn btn-primary" onclick="openBookModal('wish')">＋ 読みたい本を登録</button>
       </div>
       <div id="listWish" class="book-grid"></div>
@@ -546,13 +580,12 @@
         <div class="ai-model-selector">
           <label for="aiModelSelect">🤖 使用AIモデル：</label>
           <select id="aiModelSelect" onchange="handleModelSelectChange()">
-            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (デフォルト・高速)</option>
+            <option value="gemini-3.8-flash" selected>gemini-3.8-flash (デフォルト)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (軽量・高速)</option>
             <option value="gemini-3.6-flash">gemini-3.6-flash (標準バランス)</option>
-            <option value="gemini-3.8-flash">gemini-3.8-flash (最新Flash)</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
             <option value="custom">手動入力（モデル名を直接指定）...</option>
           </select>
-          <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.5-flash-lite" onchange="saveModelPreference()">
+          <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.8-flash" onchange="saveModelPreference()">
         </div>
         <button class="btn btn-accent" onclick="fetchAiRecommendations()">✨ AIにおすすめ本を選んでもらう</button>
       </div>
@@ -657,10 +690,10 @@
 
 <script>
   // =========================================================================
-  // ★ ここにデプロイしたGASのウェブアプリURLを貼り付けてください ★
+  // GAS ウェブアプリ URL 設定済み
   // =========================================================================
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx7c4-OzRFgPVD5EPzPBvh4784lARZHwcwmsNS4jHF3xdZU-MBcF-l8BCW-5R0PzCo0Iw/exec';
-  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const DEFAULT_MODEL = 'gemini-3.8-flash';
 
   // アプリ状態
   let currentUser = null;
@@ -727,11 +760,6 @@
 
   // --- 通信ユーティリティ ---
   async function callGasApi(action, payload = {}) {
-    if (GAS_API_URL.includes('あなたのデプロイID')) {
-      alert('index.html内の GAS_API_URL に、デプロイしたGASのURLを設定してください。');
-      throw new Error('GAS_API_URL未設定');
-    }
-
     const res = await fetch(GAS_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -841,9 +869,10 @@
     try {
       await callGasApi('saveData', { token: currentUser.token, booksData });
       renderBooks();
-      showToast('保存しました');
+      showToast('Googleドライブに保存しました');
     } catch (err) {
-      alert('保存に失敗しました: ' + err.message);
+      console.error('syncToDrive error:', err);
+      alert('Googleドライブへの保存に失敗しました: ' + err.message);
     } finally {
       hideLoading();
     }
@@ -855,6 +884,44 @@
       document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
       document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
     });
+  }
+
+  // --- 並べ替え（ソート）処理 ---
+  function sortBookList(list, sortType) {
+    const copy = [...list];
+    const collator = new Intl.Collator('ja', { sensitivity: 'base' });
+
+    switch (sortType) {
+      case 'readDateDesc':
+        return copy.sort((a, b) => (b.readDate || '').localeCompare(a.readDate || ''));
+      case 'readDateAsc':
+        return copy.sort((a, b) => {
+          if (!a.readDate && !b.readDate) return 0;
+          if (!a.readDate) return 1;
+          if (!b.readDate) return -1;
+          return a.readDate.localeCompare(b.readDate);
+        });
+      case 'addedDateDesc':
+        return copy.sort((a, b) => (b.addedDate || '').localeCompare(a.addedDate || ''));
+      case 'addedDateAsc':
+        return copy.sort((a, b) => {
+          if (!a.addedDate && !b.addedDate) return 0;
+          if (!a.addedDate) return 1;
+          if (!b.addedDate) return -1;
+          return a.addedDate.localeCompare(b.addedDate);
+        });
+      case 'ratingDesc':
+        return copy.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
+      case 'ratingAsc':
+        return copy.sort((a, b) => (Number(a.rating) || 0) - (Number(b.rating) || 0));
+      case 'titleAsc':
+        return copy.sort((a, b) => collator.compare(a.title || '', b.title || ''));
+      case 'authorAsc':
+        return copy.sort((a, b) => collator.compare(a.author || 'んんん', b.author || 'んんん'));
+      case 'addedDesc':
+      default:
+        return copy;
+    }
   }
 
   // --- 一覧描画 ---
@@ -870,14 +937,19 @@
     document.getElementById('countWish').textContent = booksData.wishBooks.length;
     document.getElementById('countRec').textContent = booksData.recommendations.length;
 
-    // 1. 読んだ本
+    // 1. 読んだ本（絞り込み＋並べ替え）
     const qRead = document.getElementById('searchRead').value.toLowerCase();
-    const filteredRead = booksData.readBooks.filter(b =>
-      (b.title + b.author + (b.review || '')).toLowerCase().includes(qRead)
+    const sortReadType = document.getElementById('sortRead').value;
+    const filteredRead = sortBookList(
+      booksData.readBooks.filter(b =>
+        (b.title + b.author + (b.review || '')).toLowerCase().includes(qRead)
+      ),
+      sortReadType
     );
+
     const listReadEl = document.getElementById('listRead');
     if (filteredRead.length === 0) {
-      listReadEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">まだ「読んだ本」がありません。右上のボタンから登録してみましょう。</div>`;
+      listReadEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">該当する「読んだ本」がありません。右上のボタンから登録してみましょう。</div>`;
     } else {
       listReadEl.innerHTML = filteredRead.map(b => `
         <div class="book-card">
@@ -899,14 +971,19 @@
       `).join('');
     }
 
-    // 2. 読みたい本
+    // 2. 読みたい本（絞り込み＋並べ替え）
     const qWish = document.getElementById('searchWish').value.toLowerCase();
-    const filteredWish = booksData.wishBooks.filter(b =>
-      (b.title + b.author + (b.wishMemo || '')).toLowerCase().includes(qWish)
+    const sortWishType = document.getElementById('sortWish').value;
+    const filteredWish = sortBookList(
+      booksData.wishBooks.filter(b =>
+        (b.title + b.author + (b.wishMemo || '')).toLowerCase().includes(qWish)
+      ),
+      sortWishType
     );
+
     const listWishEl = document.getElementById('listWish');
     if (filteredWish.length === 0) {
-      listWishEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">「読みたい本」リストは空です。気になる本やAIのおすすめを追加しましょう。</div>`;
+      listWishEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">該当する「読みたい本」がありません。気になる本やAIのおすすめを追加しましょう。</div>`;
     } else {
       listWishEl.innerHTML = filteredWish.map(b => `
         <div class="book-card">
@@ -1070,7 +1147,15 @@
         token: currentUser.token,
         model: selectedModel
       });
-      const recs = res.recommendations || [];
+
+      const recs = Array.isArray(res) ? res : (res.recommendations || []);
+      const usedModel = res.usedModel || selectedModel;
+
+      if (recs.length === 0) {
+        alert('おすすめ本が取得できませんでした。モデルを変更して再度お試しください。');
+        return;
+      }
+
       for (let item of recs) {
         if (item.isbn) {
           const found = await fetchByIsbnOnly(item.isbn);
@@ -1086,7 +1171,7 @@
       }
       booksData.recommendations = recs;
       await syncToDrive();
-      showToast(`AI (${res.usedModel}) からおすすめ本が届きました！`);
+      showToast(`AI (${usedModel}) から${recs.length}冊のおすすめ本が届きました！`);
     } catch (err) {
       alert('おすすめ生成エラー: ' + err.message);
     } finally {
