@@ -14,6 +14,7 @@
       --primary: #3b634b;
       --primary-hover: #2d4e3a;
       --accent: #c88a4b;
+      --accent-hover: #b0763b;
       --text-main: #2c3531;
       --text-muted: #64726b;
       --border: #d8e0d5;
@@ -138,10 +139,12 @@
       cursor: pointer;
       transition: background 0.2s, transform 0.1s;
     }
-    .btn:active { transform: scale(0.98); }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
     .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-outline { background: #fff; border: 1px solid var(--primary); color: var(--primary); }
     .btn-danger { background: #fff; border: 1px solid var(--danger); color: var(--danger); }
     .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
@@ -215,7 +218,7 @@
       padding: 9px 10px;
     }
 
-    /* AIモデル選択バー */
+    /* AIコントロールパネル */
     .ai-control-panel {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -223,11 +226,16 @@
       padding: 14px 16px;
       margin-bottom: 18px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    .ai-row-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
       align-items: center;
       justify-content: space-between;
-      box-shadow: var(--shadow);
     }
     .ai-model-selector {
       display: flex;
@@ -252,6 +260,38 @@
       min-width: 210px;
       padding: 7px 10px;
       font-size: 0.88rem;
+    }
+    .ai-row-request {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding-top: 10px;
+      border-top: 1px solid var(--bg-sub);
+    }
+    .ai-request-field {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 240px;
+    }
+    .ai-request-field label {
+      margin-bottom: 0;
+      white-space: nowrap;
+      color: var(--text-main);
+    }
+    .ai-request-field input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+    .ai-action-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     /* 本カードグリッド */
@@ -577,17 +617,34 @@
     <!-- 3. おすすめの本パート -->
     <div id="viewRec" class="hidden">
       <div class="ai-control-panel">
-        <div class="ai-model-selector">
-          <label for="aiModelSelect">🤖 使用AIモデル：</label>
-          <select id="aiModelSelect" onchange="handleModelSelectChange()">
-            <option value="gemini-3.8-flash" selected>gemini-3.8-flash (デフォルト)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (軽量・高速)</option>
-            <option value="gemini-3.6-flash">gemini-3.6-flash (標準バランス)</option>
-            <option value="custom">手動入力（モデル名を直接指定）...</option>
-          </select>
-          <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.8-flash" onchange="saveModelPreference()">
+        <div class="ai-row-top">
+          <div class="ai-model-selector">
+            <label for="aiModelSelect">🤖 使用AIモデル：</label>
+            <select id="aiModelSelect" onchange="handleModelSelectChange()">
+              <option value="gemini-3.8-flash" selected>gemini-3.8-flash (デフォルト)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (軽量・高速)</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash (標準バランス)</option>
+              <option value="custom">手動入力（モデル名を直接指定）...</option>
+            </select>
+            <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.8-flash" onchange="saveModelPreference()">
+          </div>
+          <span id="recSlotStatus" class="book-meta">枠状況: 0 / 6冊</span>
         </div>
-        <button class="btn btn-accent" onclick="fetchAiRecommendations()">✨ AIにおすすめ本を選んでもらう</button>
+
+        <div class="ai-row-request">
+          <div class="ai-request-field">
+            <label for="aiRequestInput">📝 リクエスト：</label>
+            <input type="text" id="aiRequestInput" placeholder="例：歴史小説で短め、静かな休日に読めるエッセイ、IT設計の本など（空欄ならおまかせ）">
+          </div>
+          <div class="ai-action-buttons">
+            <button type="button" id="btnRefillRec" class="btn btn-outline" onclick="fetchAiRecommendations(true)" disabled>
+              🔄 空き枠を補充する
+            </button>
+            <button type="button" class="btn btn-accent" onclick="fetchAiRecommendations(false)">
+              ✨ 6冊新しく選ぶ
+            </button>
+          </div>
+        </div>
       </div>
       <div id="listRec" class="book-grid"></div>
     </div>
@@ -694,6 +751,7 @@
   // =========================================================================
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx7c4-OzRFgPVD5EPzPBvh4784lARZHwcwmsNS4jHF3xdZU-MBcF-l8BCW-5R0PzCo0Iw/exec';
   const DEFAULT_MODEL = 'gemini-3.8-flash';
+  const TARGET_REC_COUNT = 6;
 
   // アプリ状態
   let currentUser = null;
@@ -924,6 +982,23 @@
     }
   }
 
+  // --- 空き枠ボタン・ステータス更新 ---
+  function updateRecommendationControls() {
+    const currentCount = booksData.recommendations.length;
+    const missingCount = Math.max(0, TARGET_REC_COUNT - currentCount);
+    const btnRefill = document.getElementById('btnRefillRec');
+    const statusEl = document.getElementById('recSlotStatus');
+
+    statusEl.textContent = `枠状況: ${currentCount} / ${TARGET_REC_COUNT}冊`;
+    if (missingCount > 0) {
+      btnRefill.disabled = false;
+      btnRefill.textContent = `🔄 空き枠を補充する（あと${missingCount}冊）`;
+    } else {
+      btnRefill.disabled = true;
+      btnRefill.textContent = '🔄 空き枠なし（満席）';
+    }
+  }
+
   // --- 一覧描画 ---
   function renderCoverHtml(book) {
     if (book.coverUrl) {
@@ -936,6 +1011,7 @@
     document.getElementById('countRead').textContent = booksData.readBooks.length;
     document.getElementById('countWish').textContent = booksData.wishBooks.length;
     document.getElementById('countRec').textContent = booksData.recommendations.length;
+    updateRecommendationControls();
 
     // 1. 読んだ本（絞り込み＋並べ替え）
     const qRead = document.getElementById('searchRead').value.toLowerCase();
@@ -1008,7 +1084,7 @@
     // 3. おすすめの本
     const listRecEl = document.getElementById('listRec');
     if (booksData.recommendations.length === 0) {
-      listRecEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">上の「AIにおすすめ本を選んでもらう」を押すと、あなたの好みに合わせた本を提案します。</div>`;
+      listRecEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">リクエストを入力するか「✨ 6冊新しく選ぶ」を押すと、あなたの好みに合わせた本を提案します。</div>`;
     } else {
       listRecEl.innerHTML = booksData.recommendations.map((b, idx) => `
         <div class="book-card">
@@ -1137,26 +1213,51 @@
     await syncToDrive();
   }
 
-  // --- AIおすすめ本 取得＆読みたい本への追加 ---
-  async function fetchAiRecommendations() {
+  // --- AIおすすめ本 取得・手動補充・読みたい本への追加 ---
+  async function fetchAiRecommendations(fillMissingOnly = false) {
     const selectedModel = getSelectedAiModel();
     saveModelPreference();
-    showLoading(`${selectedModel} であなたの読書傾向を分析・選書中...`);
+
+    const requestText = document.getElementById('aiRequestInput').value.trim();
+    const currentList = booksData.recommendations || [];
+    const neededCount = fillMissingOnly
+      ? Math.max(0, TARGET_REC_COUNT - currentList.length)
+      : TARGET_REC_COUNT;
+
+    if (fillMissingOnly && neededCount === 0) {
+      showToast('おすすめ本の空き枠はありません');
+      return;
+    }
+
+    const existingTitles = [
+      ...booksData.readBooks.map(b => b.title),
+      ...booksData.wishBooks.map(b => b.title),
+      ...(fillMissingOnly ? currentList.map(b => b.title) : [])
+    ].filter(Boolean);
+
+    const modeLabel = fillMissingOnly ? `空き枠${neededCount}冊を補充` : `${neededCount}冊を選書`;
+    showLoading(`${selectedModel} で${modeLabel}中...`);
+
     try {
       const res = await callGasApi('recommend', {
         token: currentUser.token,
-        model: selectedModel
+        model: selectedModel,
+        count: neededCount,
+        requestText,
+        existingTitles
       });
 
-      const recs = Array.isArray(res) ? res : (res.recommendations || []);
+      const fetchedRecs = Array.isArray(res) ? res : (res.recommendations || []);
       const usedModel = res.usedModel || selectedModel;
 
-      if (recs.length === 0) {
-        alert('おすすめ本が取得できませんでした。モデルを変更して再度お試しください。');
+      if (fetchedRecs.length === 0) {
+        alert('おすすめ本が取得できませんでした。モデルやリクエスト内容を変えて再度お試しください。');
         return;
       }
 
-      for (let item of recs) {
+      const trimmedRecs = fetchedRecs.slice(0, neededCount);
+
+      for (let item of trimmedRecs) {
         if (item.isbn) {
           const found = await fetchByIsbnOnly(item.isbn);
           if (found && found.coverUrl) item.coverUrl = found.coverUrl;
@@ -1169,9 +1270,15 @@
           }
         }
       }
-      booksData.recommendations = recs;
+
+      if (fillMissingOnly) {
+        booksData.recommendations = [...currentList, ...trimmedRecs];
+      } else {
+        booksData.recommendations = trimmedRecs;
+      }
+
       await syncToDrive();
-      showToast(`AI (${usedModel}) から${recs.length}冊のおすすめ本が届きました！`);
+      showToast(`AI (${usedModel}) で${trimmedRecs.length}冊を${fillMissingOnly ? '補充' : '提案'}しました！`);
     } catch (err) {
       alert('おすすめ生成エラー: ' + err.message);
     } finally {
@@ -1199,8 +1306,11 @@
       addedDate: new Date().toISOString().slice(0, 10)
     });
 
+    // おすすめリストから外して空き枠を作る
+    booksData.recommendations.splice(idx, 1);
+
     await syncToDrive();
-    showToast(`『${rec.title}』を読みたい本に追加しました`);
+    showToast(`『${rec.title}』を読みたい本へ移動しました`);
   }
 
   // =========================================================================
