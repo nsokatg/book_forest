@@ -472,6 +472,7 @@
       </div>
       <div id="userBar" class="user-bar hidden">
         <span id="displayNameBadge" class="user-badge"></span>
+        <button class="btn-light btn-sm" onclick="refreshAllMissingCovers()">未取得表紙を再取得</button>
         <button class="btn-light btn-sm" onclick="syncToDrive()">ドライブ同期</button>
         <button class="btn-light btn-sm" onclick="logout()">ログアウト</button>
       </div>
@@ -684,7 +685,7 @@
   <div id="toast"></div>
 
   <script>
-    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwThRiHs5xqUMpiWxvWUHsl-PO4iZX1-f8Itue9fhT6Rgz7ES8h-tssUhYbHnHfC8Ou/exec';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyTnRKvpUMrY8qKVkdB88hwu2qWiQ9HW0rQ58255PyxIKTOGuewSNvIkjypNM2kRh907A/exec';
     const TARGET_REC_COUNT = 6;
     const SESSION_KEY = 'honomori_session_v1';
     const MODEL_PREF_KEY = 'honomori_ai_model_v1';
@@ -727,6 +728,14 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function renderCoverElement(coverUrl) {
+      if (!coverUrl || !/^https?:\/\//i.test(coverUrl.trim())) {
+        return `<div class="book-cover-placeholder">No Cover</div>`;
+      }
+      const safeUrl = escapeHtml(coverUrl.trim());
+      return `<img src="${safeUrl}" alt="表紙" class="book-cover" loading="lazy" onerror="this.outerHTML='<div class=\\'book-cover-placeholder\\'>No Cover</div>';" />`;
     }
 
     async function callGasApi(action, payload = {}) {
@@ -865,6 +874,192 @@
       document.getElementById('btnFillSlots').disabled = missingCount === 0;
     }
 
+    // --- 複数APIによる表紙・書誌補完 ---
+
+    async function fetchOpenBdByIsbn(isbn) {
+      const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
+      if (!/^97[89]\d{10}$/.test(cleanIsbn)) return null;
+      try {
+        const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(cleanIsbn)}`);
+        if (!res.ok) return null;
+        const arr = await res.json();
+        const entry = Array.isArray(arr) ? arr[0] : null;
+        if (!entry || !entry.summary) return null;
+        return {
+          title: entry.summary.title || '',
+          author: entry.summary.author || '',
+          isbn: cleanIsbn,
+          coverUrl: entry.summary.cover || ''
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function fetchNdlThumbByIsbn(isbn) {
+      const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
+      if (!/^97[89]\d{10}$/.test(cleanIsbn)) return '';
+      const ndlUrl = `https://ndlsearch.ndl.go.jp/thumbnail/${cleanIsbn}.jpg`;
+      try {
+        const res = await fetch(ndlUrl, { method: 'HEAD' });
+        if (res.ok) return ndlUrl;
+      } catch (_) {}
+      try {
+        const resGet = await fetch(ndlUrl);
+        if (resGet.ok) {
+          const blob = await resGet.blob();
+          if (blob && blob.size > 1000 && blob.type.startsWith('image/')) {
+            return ndlUrl;
+          }
+        }
+      } catch (_) {}
+      return '';
+    }
+
+    async function fetchGoogleBooks(query) {
+      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&langRestrict=ja`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const data = await res.json();
+        if (!Array.isArray(data.items)) return [];
+
+        return data.items.map(item => {
+          const info = item.volumeInfo || {};
+          const identifiers = info.industryIdentifiers || [];
+          const isbn13 = identifiers.find(i => i.type === 'ISBN_13');
+          const isbn10 = identifiers.find(i => i.type === 'ISBN_10');
+          const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
+          const coverUrl = rawThumb
+            ? rawThumb.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '')
+            : '';
+          return {
+            title: info.title || '',
+            author: Array.isArray(info.authors) ? info.authors.join(', ') : '',
+            isbn: isbn13 ? isbn13.identifier : (isbn10 ? isbn10.identifier : ''),
+            genre: Array.isArray(info.categories) && info.categories.length > 0 ? info.categories[0] : '',
+            coverUrl
+          };
+        }).filter(b => b.title);
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async function resolveCoverAndMeta(book) {
+      let isbn = String(book.isbn || '').replace(/[^0-9X]/gi, '');
+      let coverUrl = (book.coverUrl || '').trim();
+      let author = book.author || '';
+      let genre = book.genre || '';
+
+      if (!isbn && book.title) {
+        const gbByTitle = await fetchGoogleBooks(`intitle:${book.title} ${author}`);
+        if (gbByTitle.length > 0) {
+          if (!isbn && gbByTitle[0].isbn) isbn = gbByTitle[0].isbn;
+          if (!coverUrl && gbByTitle[0].coverUrl) coverUrl = gbByTitle[0].coverUrl;
+          if (!author && gbByTitle[0].author) author = gbByTitle[0].author;
+          if (!genre && gbByTitle[0].genre) genre = gbByTitle[0].genre;
+        }
+      }
+
+      if (isbn && !coverUrl) {
+        const obd = await fetchOpenBdByIsbn(isbn);
+        if (obd && obd.coverUrl) {
+          coverUrl = obd.coverUrl;
+        }
+      }
+
+      if (isbn && !coverUrl) {
+        const gbByIsbn = await fetchGoogleBooks(`isbn:${isbn}`);
+        if (gbByIsbn.length > 0 && gbByIsbn[0].coverUrl) {
+          coverUrl = gbByIsbn[0].coverUrl;
+        }
+      }
+
+      if (isbn && !coverUrl) {
+        const ndlCover = await fetchNdlThumbByIsbn(isbn);
+        if (ndlCover) {
+          coverUrl = ndlCover;
+        }
+      }
+
+      if (!coverUrl && book.title) {
+        const gbFallback = await fetchGoogleBooks(`${book.title} ${author}`);
+        if (gbFallback.length > 0) {
+          if (gbFallback[0].coverUrl) coverUrl = gbFallback[0].coverUrl;
+          if (!isbn && gbFallback[0].isbn) isbn = gbFallback[0].isbn;
+          const foundIsbn = isbn || (gbFallback[0].isbn || '');
+          if (!coverUrl && foundIsbn) {
+            const obd2 = await fetchOpenBdByIsbn(foundIsbn);
+            if (obd2 && obd2.coverUrl) coverUrl = obd2.coverUrl;
+          }
+          if (!coverUrl && foundIsbn) {
+            const ndl2 = await fetchNdlThumbByIsbn(foundIsbn);
+            if (ndl2) coverUrl = ndl2;
+          }
+        }
+      }
+
+      return {
+        ...book,
+        isbn,
+        author,
+        genre,
+        coverUrl
+      };
+    }
+
+    async function refreshAllMissingCovers() {
+      if (!currentUser) return;
+      showLoading('未取得の表紙を再取得中...');
+      let updatedCount = 0;
+      try {
+        const groups = ['recommendations', 'readBooks', 'wishBooks'];
+        for (const key of groups) {
+          const list = booksData[key] || [];
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            if (!item.coverUrl) {
+              const enriched = await resolveCoverAndMeta(item);
+              if (enriched.coverUrl) {
+                list[i] = enriched;
+                updatedCount++;
+              }
+            }
+          }
+        }
+        if (updatedCount > 0) {
+          await syncToDrive();
+          showToast(`${updatedCount}冊の表紙を取得しました`);
+        } else {
+          renderAll();
+          showToast('新しく取得できる表紙はありませんでした');
+        }
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function fetchByIsbnOnly(isbn) {
+      const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
+      if (!cleanIsbn) return null;
+      const obd = await fetchOpenBdByIsbn(cleanIsbn);
+      const list = await fetchGoogleBooks(`isbn:${cleanIsbn}`);
+      const gb = list[0] || null;
+      let coverUrl = (gb && gb.coverUrl) || (obd && obd.coverUrl) || '';
+      if (!coverUrl) {
+        coverUrl = await fetchNdlThumbByIsbn(cleanIsbn);
+      }
+      if (!obd && !gb && !coverUrl) return null;
+      return {
+        title: (gb && gb.title) || (obd && obd.title) || '',
+        author: (gb && gb.author) || (obd && obd.author) || '',
+        isbn: cleanIsbn,
+        genre: (gb && gb.genre) || '',
+        coverUrl
+      };
+    }
+
     async function fetchAiRecommendations(fillMissingOnly = false) {
       const selectedModel = getSelectedAiModel();
       saveModelPreference();
@@ -919,29 +1114,19 @@
         }
 
         const trimmedRecs = uniqueRecs.slice(0, neededCount);
-
-        for (let item of trimmedRecs) {
-          if (item.isbn) {
-            const found = await fetchByIsbnOnly(item.isbn);
-            if (found && found.coverUrl) item.coverUrl = found.coverUrl;
-          }
-          if (!item.coverUrl) {
-            const byTitle = await fetchGoogleBooks(`${item.title} ${item.author || ''}`);
-            if (byTitle.length > 0 && byTitle[0].coverUrl) {
-              item.coverUrl = byTitle[0].coverUrl;
-              if (!item.isbn) item.isbn = byTitle[0].isbn;
-            }
-          }
+        const enrichedRecs = [];
+        for (const item of trimmedRecs) {
+          enrichedRecs.push(await resolveCoverAndMeta(item));
         }
 
         if (fillMissingOnly) {
-          booksData.recommendations = [...currentList, ...trimmedRecs];
+          booksData.recommendations = [...currentList, ...enrichedRecs];
         } else {
-          booksData.recommendations = trimmedRecs;
+          booksData.recommendations = enrichedRecs;
         }
 
         await syncToDrive();
-        showToast(`AI (${usedModel}) で${trimmedRecs.length}冊を${fillMissingOnly ? '補充' : '提案'}しました！`);
+        showToast(`AI (${usedModel}) で${enrichedRecs.length}冊を${fillMissingOnly ? '補充' : '提案'}しました！`);
       } catch (err) {
         alert('おすすめ生成エラー: ' + err.message);
       } finally {
@@ -959,9 +1144,7 @@
       }
 
       container.innerHTML = list.map((book, idx) => {
-        const coverHtml = book.coverUrl
-          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
-          : `<div class="book-cover-placeholder">No Cover</div>`;
+        const coverHtml = renderCoverElement(book.coverUrl);
         return `
           <div class="book-card">
             <div class="book-top">
@@ -1048,9 +1231,7 @@
       }
 
       container.innerHTML = list.map(book => {
-        const coverHtml = book.coverUrl
-          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
-          : `<div class="book-cover-placeholder">No Cover</div>`;
+        const coverHtml = renderCoverElement(book.coverUrl);
         return `
           <div class="book-card">
             <div class="book-top">
@@ -1113,9 +1294,7 @@
       }
 
       container.innerHTML = list.map(book => {
-        const coverHtml = book.coverUrl
-          ? `<img src="${escapeHtml(book.coverUrl)}" alt="" class="book-cover" />`
-          : `<div class="book-cover-placeholder">No Cover</div>`;
+        const coverHtml = renderCoverElement(book.coverUrl);
         return `
           <div class="book-card">
             <div class="book-top">
@@ -1158,7 +1337,7 @@
     async function handleAddBookSubmit(e) {
       e.preventDefault();
       const listType = document.getElementById('addListType').value;
-      const newBook = {
+      let newBook = {
         id: listType + '_' + Date.now(),
         title: document.getElementById('addTitle').value.trim(),
         author: document.getElementById('addAuthor').value.trim(),
@@ -1172,6 +1351,15 @@
 
       if (!newBook.title) return;
 
+      if (!newBook.coverUrl) {
+        showLoading('表紙画像を検索中...');
+        try {
+          newBook = await resolveCoverAndMeta(newBook);
+        } finally {
+          hideLoading();
+        }
+      }
+
       if (listType === 'read') {
         booksData.readBooks.unshift(newBook);
       } else {
@@ -1181,37 +1369,6 @@
       e.target.reset();
       await syncToDrive();
       showToast(`「${newBook.title}」を追加しました`);
-    }
-
-    async function fetchGoogleBooks(query) {
-      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&langRestrict=ja`;
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      const data = await res.json();
-      if (!Array.isArray(data.items)) return [];
-
-      return data.items.map(item => {
-        const info = item.volumeInfo || {};
-        const identifiers = info.industryIdentifiers || [];
-        const isbn13 = identifiers.find(i => i.type === 'ISBN_13');
-        const isbn10 = identifiers.find(i => i.type === 'ISBN_10');
-        const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
-        const coverUrl = rawThumb.replace(/^http:\/\//i, 'https://');
-        return {
-          title: info.title || '',
-          author: Array.isArray(info.authors) ? info.authors.join(', ') : '',
-          isbn: isbn13 ? isbn13.identifier : (isbn10 ? isbn10.identifier : ''),
-          genre: Array.isArray(info.categories) && info.categories.length > 0 ? info.categories[0] : '',
-          coverUrl
-        };
-      }).filter(b => b.title);
-    }
-
-    async function fetchByIsbnOnly(isbn) {
-      const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
-      if (!cleanIsbn) return null;
-      const list = await fetchGoogleBooks(`isbn:${cleanIsbn}`);
-      return list[0] || null;
     }
 
     async function searchBookInfo() {
@@ -1225,10 +1382,10 @@
           container.innerHTML = '<p style="color: var(--text-sub);">該当する書籍が見つかりませんでした。</p>';
           return;
         }
-        container.innerHTML = results.map((b, i) => `
+        container.innerHTML = results.map(b => `
           <div class="book-card">
             <div class="book-top">
-              ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" class="book-cover" />` : `<div class="book-cover-placeholder">No Cover</div>`}
+              ${renderCoverElement(b.coverUrl)}
               <div>
                 <div class="book-title">${escapeHtml(b.title)}</div>
                 <div class="book-meta">${escapeHtml(b.author || '著者不明')}</div>
