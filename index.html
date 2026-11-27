@@ -201,6 +201,45 @@
       max-width: 360px;
     }
 
+    /* AIモデル選択バー */
+    .ai-control-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow);
+    }
+    .ai-model-selector {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+    .ai-model-selector label {
+      margin-bottom: 0;
+      white-space: nowrap;
+      color: var(--primary);
+    }
+    .ai-model-selector select {
+      width: auto;
+      min-width: 220px;
+      padding: 7px 10px;
+      font-size: 0.88rem;
+    }
+    .ai-model-selector input[type="text"] {
+      width: auto;
+      min-width: 210px;
+      padding: 7px 10px;
+      font-size: 0.88rem;
+    }
+
     /* 本カードグリッド */
     .book-grid {
       display: grid;
@@ -230,7 +269,6 @@
       flex-shrink: 0;
       background: var(--bg-sub);
     }
-    /* 表紙画像がない場合のダミー装丁 */
     .book-cover-fallback {
       width: 76px;
       height: 110px;
@@ -504,8 +542,18 @@
 
     <!-- 3. おすすめの本パート -->
     <div id="viewRec" class="hidden">
-      <div class="toolbar">
-        <p style="font-size:0.88rem; color:var(--text-muted);">あなたの読書履歴と感想をAIが分析し、次の一冊を提案します。</p>
+      <div class="ai-control-panel">
+        <div class="ai-model-selector">
+          <label for="aiModelSelect">🤖 使用AIモデル：</label>
+          <select id="aiModelSelect" onchange="handleModelSelectChange()">
+            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (デフォルト・高速)</option>
+            <option value="gemini-3.6-flash">gemini-3.6-flash (標準バランス)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (最新Flash)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="custom">手動入力（モデル名を直接指定）...</option>
+          </select>
+          <input type="text" id="aiModelCustomInput" class="hidden" placeholder="例: gemini-3.5-flash-lite" onchange="saveModelPreference()">
+        </div>
         <button class="btn btn-accent" onclick="fetchAiRecommendations()">✨ AIにおすすめ本を選んでもらう</button>
       </div>
       <div id="listRec" class="book-grid"></div>
@@ -611,7 +659,8 @@
   // =========================================================================
   // ★ ここにデプロイしたGASのウェブアプリURLを貼り付けてください ★
   // =========================================================================
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxS51a2JKfAykgH2la9hrMuh2aA08IJJxDc1VbzkqQ7a6xadkej3jedI0_Jeikyd8QqEg/exec';
+  const GAS_API_URL = 'https://script.google.com/macros/s/あなたのデプロイID/exec';
+  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
   // アプリ状態
   let currentUser = null;
@@ -625,12 +674,56 @@
 
   // --- 初期化 ---
   window.addEventListener('DOMContentLoaded', () => {
+    restoreModelPreference();
     const savedSession = localStorage.getItem('honnomori_session');
     if (savedSession) {
       currentUser = JSON.parse(savedSession);
       initAppView();
     }
   });
+
+  // --- AIモデル選択・保存ロジック ---
+  function handleModelSelectChange() {
+    const selectEl = document.getElementById('aiModelSelect');
+    const customInput = document.getElementById('aiModelCustomInput');
+    if (selectEl.value === 'custom') {
+      customInput.classList.remove('hidden');
+      customInput.focus();
+    } else {
+      customInput.classList.add('hidden');
+    }
+    saveModelPreference();
+  }
+
+  function getSelectedAiModel() {
+    const selectEl = document.getElementById('aiModelSelect');
+    if (selectEl.value === 'custom') {
+      const customVal = document.getElementById('aiModelCustomInput').value.trim();
+      return customVal || DEFAULT_MODEL;
+    }
+    return selectEl.value || DEFAULT_MODEL;
+  }
+
+  function saveModelPreference() {
+    const model = getSelectedAiModel();
+    localStorage.setItem('honnomori_ai_model', model);
+  }
+
+  function restoreModelPreference() {
+    const savedModel = localStorage.getItem('honnomori_ai_model') || DEFAULT_MODEL;
+    const selectEl = document.getElementById('aiModelSelect');
+    const customInput = document.getElementById('aiModelCustomInput');
+    const optionExists = Array.from(selectEl.options).some(opt => opt.value === savedModel && opt.value !== 'custom');
+
+    if (optionExists) {
+      selectEl.value = savedModel;
+      customInput.classList.add('hidden');
+    } else {
+      selectEl.value = 'custom';
+      customInput.value = savedModel;
+      customInput.classList.remove('hidden');
+    }
+  }
 
   // --- 通信ユーティリティ ---
   async function callGasApi(action, payload = {}) {
@@ -641,7 +734,7 @@
 
     const res = await fetch(GAS_API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // CORSプリフライト回避のためtext/plainを使用
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, ...payload })
     });
 
@@ -773,7 +866,6 @@
   }
 
   function renderBooks() {
-    // バッジ更新
     document.getElementById('countRead').textContent = booksData.readBooks.length;
     document.getElementById('countWish').textContent = booksData.wishBooks.length;
     document.getElementById('countRec').textContent = booksData.recommendations.length;
@@ -839,7 +931,7 @@
     // 3. おすすめの本
     const listRecEl = document.getElementById('listRec');
     if (booksData.recommendations.length === 0) {
-      listRecEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">右上の「AIにおすすめ本を選んでもらう」を押すと、あなたの好みに合わせた本を提案します。</div>`;
+      listRecEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">上の「AIにおすすめ本を選んでもらう」を押すと、あなたの好みに合わせた本を提案します。</div>`;
     } else {
       listRecEl.innerHTML = booksData.recommendations.map((b, idx) => `
         <div class="book-card">
@@ -908,7 +1000,6 @@
   function promoteWishToRead(wishId) {
     const book = booksData.wishBooks.find(b => b.id === wishId);
     if (!book) return;
-    // 読みたい本から読んだ本へ移行するため、新規扱いでモーダルを開く
     const copy = { ...book, id: '', review: book.wishMemo ? `【読前メモ】${book.wishMemo}\n` : '' };
     openBookModal('read', copy, wishId);
   }
@@ -940,7 +1031,6 @@
         booksData.readBooks.unshift(record);
       }
 
-      // 読みたい本からの移行だった場合は元のリストから削除
       if (moveFromWishId) {
         booksData.wishBooks = booksData.wishBooks.filter(b => b.id !== moveFromWishId);
       }
@@ -972,10 +1062,15 @@
 
   // --- AIおすすめ本 取得＆読みたい本への追加 ---
   async function fetchAiRecommendations() {
-    showLoading('AIがあなたの読書傾向を分析し選書中...（10〜15秒ほどかかります）');
+    const selectedModel = getSelectedAiModel();
+    saveModelPreference();
+    showLoading(`${selectedModel} であなたの読書傾向を分析・選書中...`);
     try {
-      const recs = await callGasApi('recommend', { token: currentUser.token });
-      // 取得したISBNがあれば書影を自動補完する
+      const res = await callGasApi('recommend', {
+        token: currentUser.token,
+        model: selectedModel
+      });
+      const recs = res.recommendations || [];
       for (let item of recs) {
         if (item.isbn) {
           const found = await fetchByIsbnOnly(item.isbn);
@@ -991,7 +1086,7 @@
       }
       booksData.recommendations = recs;
       await syncToDrive();
-      showToast('AIから新しいおすすめ本が届きました！');
+      showToast(`AI (${res.usedModel}) からおすすめ本が届きました！`);
     } catch (err) {
       alert('おすすめ生成エラー: ' + err.message);
     } finally {
@@ -1003,7 +1098,6 @@
     const rec = booksData.recommendations[idx];
     if (!rec) return;
 
-    // 重複チェック
     if (booksData.wishBooks.some(b => b.title === rec.title)) {
       showToast('既に「読みたい本」に登録されています');
       return;
@@ -1046,7 +1140,6 @@
       { facingMode: "environment" },
       { fps: 10, qrbox: { width: 250, height: 120 } },
       (decodedText) => {
-        // 日本の書籍JANコード（978または979から始まる13桁）のみを採用（下段の192コードは無視）
         const cleanCode = decodedText.replace(/[^0-9]/g, '');
         if (/^(978|979)\d{10}$/.test(cleanCode)) {
           stopScanner();
@@ -1055,7 +1148,7 @@
           searchBookInfo();
         }
       },
-      (errorMessage) => { /* スキャン中のフレームエラーは無視 */ }
+      (errorMessage) => {}
     ).catch(err => {
       alert('カメラの起動に失敗しました。HTTPS環境でアクセスしているか、カメラ権限が許可されているか確認してください。\n' + err);
       stopScanner();
@@ -1073,7 +1166,6 @@
     document.getElementById('btnScanToggle').textContent = '📷 カメラ';
   }
 
-  // 検索ボタン押下時の統合検索
   async function searchBookInfo() {
     const rawQuery = document.getElementById('apiQueryInput').value.trim();
     if (!rawQuery) return;
@@ -1084,13 +1176,11 @@
     const cleanDigits = rawQuery.replace(/[-\s]/g, '');
     let candidates = [];
 
-    // 1. 13桁または10桁のISBNコードの場合：openBD → Google Books → 国会図書館の順で照会
     if (/^(978|979)\d{10}$/.test(cleanDigits) || /^\d{9}[\dX]$/.test(cleanDigits)) {
       const exact = await fetchByIsbnOnly(cleanDigits);
       if (exact) candidates.push(exact);
     }
 
-    // 2. キーワード検索（またはISBN検索の補完）としてGoogle Books APIを検索
     const gBooks = await fetchGoogleBooks(rawQuery);
     gBooks.forEach(item => {
       if (!candidates.some(c => c.title === item.title && c.author === item.author)) {
@@ -1113,15 +1203,12 @@
       </div>
     `).join('');
 
-    // ISBN一発ヒット時は最初の1件を自動反映
     if (candidates.length === 1) {
       applyCandidate(candidates[0]);
     }
   }
 
-  // ISBN専用：openBD → Google Books → NDL書影フォールバック
   async function fetchByIsbnOnly(isbn) {
-    // (A) openBD API
     try {
       const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${isbn}`);
       const data = await res.json();
@@ -1138,7 +1225,6 @@
       }
     } catch (e) {}
 
-    // (B) Google Books API (isbn指定)
     const gb = await fetchGoogleBooks(`isbn:${isbn}`);
     if (gb.length > 0) {
       if (!gb[0].coverUrl) {
@@ -1150,7 +1236,6 @@
     return null;
   }
 
-  // Google Books API 検索
   async function fetchGoogleBooks(query) {
     try {
       const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8`);
