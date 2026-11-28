@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>本の森 - 読書管理＆AI選書</title>
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
     :root {
       --bg-color: #f6f4ef;
@@ -469,7 +470,13 @@
       max-height: 300px;
       background: #000;
       border-radius: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
+    }
+
+    .scan-status {
+      font-size: 0.82rem;
+      color: var(--text-sub);
+      margin-bottom: 10px;
     }
 
     .hidden {
@@ -686,8 +693,9 @@
   <!-- カメラモーダル -->
   <div id="cameraModal" class="modal-backdrop">
     <div class="modal-card">
-      <h3 style="margin-bottom: 10px;">ISBNバーコードスキャン</h3>
-      <video id="cameraPreview" autoplay playsinline></video>
+      <h3 style="margin-bottom: 8px;">ISBNバーコードスキャン</h3>
+      <p id="cameraScanStatus" class="scan-status">カメラを起動しています...</p>
+      <video id="cameraPreview" autoplay playsinline muted></video>
       <div class="form-group">
         <label for="manualIsbnInput">読み取れない場合はISBNを入力</label>
         <input type="text" id="manualIsbnInput" placeholder="978..." />
@@ -706,7 +714,7 @@
   <div id="toast"></div>
 
   <script>
-    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzLUG-NibrRX2gupMJmn2fQ3jre_UrCRy8cu_QsdHUL3ItG_sh6Y08xjGnIR7nUIejfiA/exec';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbx7eocIw1WtGDPEHFHvOpF12H0oQAkMDzWlnafUle5wQQBJG5XzLkmOijMCZbH06F9Skw/exec';
     const TARGET_REC_COUNT = 6;
     const SESSION_KEY = 'honomori_session_v1';
     const MODEL_PREF_KEY = 'honomori_ai_model_v1';
@@ -720,6 +728,8 @@
     };
     let cameraStream = null;
     let scanTimer = null;
+    let zxingReader = null;
+    let isHandlingDetectedIsbn = false;
 
     function normalizeBookTitle(title) {
       return String(title || '')
@@ -760,13 +770,29 @@
       return `<img src="${safeUrl}" alt="表紙" class="book-cover" loading="lazy" onerror="this.outerHTML='<div class=\\'book-cover-placeholder\\'>No Cover</div>';" />`;
     }
 
-    async function callGasApi(action, payload = {}) {
-      const response = await fetch(GAS_WEB_APP_URL, {
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 3500) {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timerId);
+      }
+    }
+
+    async function callGasApi(action, payload = {}, timeoutMs = 60000) {
+      const response = await fetchWithTimeout(GAS_WEB_APP_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, ...payload })
-      });
-      const json = await response.json();
+      }, timeoutMs);
+      const text = await response.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error('サーバーから不正な応答が返されました: ' + text.slice(0, 120));
+      }
       if (json.status !== 'success') {
         throw new Error(json.message || 'API通信エラーが発生しました');
       }
@@ -942,13 +968,13 @@
       document.getElementById('btnFillSlots').disabled = missingCount === 0;
     }
 
-    // --- 複数APIによる表紙・書誌補完 ---
+    // --- 複数APIによる表紙・書誌補完（タイムアウト保護付き） ---
 
     async function fetchOpenBdByIsbn(isbn) {
       const cleanIsbn = String(isbn || '').replace(/[^0-9X]/gi, '');
       if (!/^97[89]\d{10}$/.test(cleanIsbn)) return null;
       try {
-        const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(cleanIsbn)}`);
+        const res = await fetchWithTimeout(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(cleanIsbn)}`, {}, 3000);
         if (!res.ok) return null;
         const arr = await res.json();
         const entry = Array.isArray(arr) ? arr[0] : null;
@@ -969,17 +995,8 @@
       if (!/^97[89]\d{10}$/.test(cleanIsbn)) return '';
       const ndlUrl = `https://ndlsearch.ndl.go.jp/thumbnail/${cleanIsbn}.jpg`;
       try {
-        const res = await fetch(ndlUrl, { method: 'HEAD' });
+        const res = await fetchWithTimeout(ndlUrl, { method: 'HEAD' }, 2500);
         if (res.ok) return ndlUrl;
-      } catch (_) {}
-      try {
-        const resGet = await fetch(ndlUrl);
-        if (resGet.ok) {
-          const blob = await resGet.blob();
-          if (blob && blob.size > 1000 && blob.type.startsWith('image/')) {
-            return ndlUrl;
-          }
-        }
       } catch (_) {}
       return '';
     }
@@ -987,7 +1004,7 @@
     async function fetchGoogleBooks(query) {
       const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&langRestrict=ja`;
       try {
-        const res = await fetch(url);
+        const res = await fetchWithTimeout(url, {}, 3500);
         if (!res.ok) return [];
         const data = await res.json();
         if (!Array.isArray(data.items)) return [];
@@ -1020,7 +1037,14 @@
       let author = book.author || '';
       let genre = book.genre || '';
 
-      if (!isbn && book.title) {
+      if (isbn && !coverUrl) {
+        const obd = await fetchOpenBdByIsbn(isbn);
+        if (obd && obd.coverUrl) {
+          coverUrl = obd.coverUrl;
+        }
+      }
+
+      if (!coverUrl && book.title) {
         const gbByTitle = await fetchGoogleBooks(`intitle:${book.title} ${author}`);
         if (gbByTitle.length > 0) {
           if (!isbn && gbByTitle[0].isbn) isbn = gbByTitle[0].isbn;
@@ -1031,16 +1055,9 @@
       }
 
       if (isbn && !coverUrl) {
-        const obd = await fetchOpenBdByIsbn(isbn);
-        if (obd && obd.coverUrl) {
-          coverUrl = obd.coverUrl;
-        }
-      }
-
-      if (isbn && !coverUrl) {
-        const gbByIsbn = await fetchGoogleBooks(`isbn:${isbn}`);
-        if (gbByIsbn.length > 0 && gbByIsbn[0].coverUrl) {
-          coverUrl = gbByIsbn[0].coverUrl;
+        const obdAfter = await fetchOpenBdByIsbn(isbn);
+        if (obdAfter && obdAfter.coverUrl) {
+          coverUrl = obdAfter.coverUrl;
         }
       }
 
@@ -1048,23 +1065,6 @@
         const ndlCover = await fetchNdlThumbByIsbn(isbn);
         if (ndlCover) {
           coverUrl = ndlCover;
-        }
-      }
-
-      if (!coverUrl && book.title) {
-        const gbFallback = await fetchGoogleBooks(`${book.title} ${author}`);
-        if (gbFallback.length > 0) {
-          if (gbFallback[0].coverUrl) coverUrl = gbFallback[0].coverUrl;
-          if (!isbn && gbFallback[0].isbn) isbn = gbFallback[0].isbn;
-          const foundIsbn = isbn || (gbFallback[0].isbn || '');
-          if (!coverUrl && foundIsbn) {
-            const obd2 = await fetchOpenBdByIsbn(foundIsbn);
-            if (obd2 && obd2.coverUrl) coverUrl = obd2.coverUrl;
-          }
-          if (!coverUrl && foundIsbn) {
-            const ndl2 = await fetchNdlThumbByIsbn(foundIsbn);
-            if (ndl2) coverUrl = ndl2;
-          }
         }
       }
 
@@ -1103,6 +1103,8 @@
           renderAll();
           showToast('新しく取得できる表紙はありませんでした');
         }
+      } catch (err) {
+        alert('表紙再取得エラー: ' + err.message);
       } finally {
         hideLoading();
       }
@@ -1157,8 +1159,8 @@
 
       const excludedNormSet = new Set(existingTitles.map(normalizeBookTitle).filter(Boolean));
 
-      const modeLabel = fillMissingOnly ? `空き枠${neededCount}冊を補充` : `${neededCount}冊を選書`;
-      showLoading(`${selectedModel} で${modeLabel}中...`);
+      const modeLabel = fillMissingOnly ? `空き枠${neededCount}冊を補充中` : `${neededCount}冊を選書中`;
+      showLoading(`${selectedModel} で${modeLabel}...`);
 
       try {
         const res = await callGasApi('recommend', {
@@ -1485,33 +1487,82 @@
       showToast('入力フォームに反映しました');
     }
 
+    function setCameraStatus(msg) {
+      const el = document.getElementById('cameraScanStatus');
+      if (el) el.textContent = msg;
+    }
+
+    async function onIsbnDetected(rawCode) {
+      if (isHandlingDetectedIsbn) return;
+      const digits = String(rawCode || '').replace(/[^0-9]/g, '');
+      if (!/^97[89]\d{10}$/.test(digits)) return;
+      isHandlingDetectedIsbn = true;
+      closeIsbnCamera();
+      document.getElementById('manualIsbnInput').value = digits;
+      await lookupManualIsbn();
+    }
+
     async function openIsbnCamera() {
+      isHandlingDetectedIsbn = false;
       document.getElementById('cameraModal').style.display = 'flex';
+      setCameraStatus('カメラを起動しています...');
       const video = document.getElementById('cameraPreview');
+
       try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setCameraStatus('この端末・ブラウザではカメラAPIが利用できません。下の欄からISBNを入力してください。');
+          return;
+        }
+
         cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
         });
         video.srcObject = cameraStream;
+        await video.play();
 
         if ('BarcodeDetector' in window) {
+          setCameraStatus('ISBN（978 / 979）バーコードをカメラにかざしてください...');
           const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8'] });
           scanTimer = setInterval(async () => {
-            if (video.readyState < 2) return;
+            if (!cameraStream || video.readyState < 2 || isHandlingDetectedIsbn) return;
             try {
               const barcodes = await detector.detect(video);
-              if (barcodes.length > 0) {
-                const raw = barcodes[0].rawValue || '';
-                if (/^97[89]\d{10}$/.test(raw)) {
-                  closeIsbnCamera();
-                  document.getElementById('manualIsbnInput').value = raw;
-                  await lookupManualIsbn();
+              for (const bc of barcodes) {
+                const digits = String(bc.rawValue || '').replace(/[^0-9]/g, '');
+                if (/^97[89]\d{10}$/.test(digits)) {
+                  await onIsbnDetected(digits);
+                  break;
                 }
               }
             } catch (_) {}
-          }, 500);
+          }, 350);
+          return;
         }
+
+        if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+          setCameraStatus('ISBNバーコードをカメラにかざしてください（ZXingスキャナ起動中）...');
+          const hints = new Map();
+          hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8]);
+          zxingReader = new ZXing.BrowserMultiFormatReader(hints);
+          await zxingReader.decodeFromStream(cameraStream, video, (result) => {
+            if (result && !isHandlingDetectedIsbn) {
+              const digits = String(result.getText() || '').replace(/[^0-9]/g, '');
+              if (/^97[89]\d{10}$/.test(digits)) {
+                onIsbnDetected(digits);
+              }
+            }
+          });
+          return;
+        }
+
+        setCameraStatus('自動バーコード認識に非対応の環境です。下の欄からISBNを入力してください。');
       } catch (err) {
+        setCameraStatus('カメラを起動できませんでした。権限設定をご確認いただくか、ISBNを手入力してください。');
         showToast('カメラを起動できませんでした。手入力をご利用ください。');
       }
     }
@@ -1520,6 +1571,17 @@
       if (scanTimer) {
         clearInterval(scanTimer);
         scanTimer = null;
+      }
+      if (zxingReader) {
+        try {
+          zxingReader.reset();
+        } catch (_) {}
+        zxingReader = null;
+      }
+      const video = document.getElementById('cameraPreview');
+      if (video) {
+        video.pause();
+        video.srcObject = null;
       }
       if (cameraStream) {
         cameraStream.getTracks().forEach(t => t.stop());
@@ -1542,6 +1604,7 @@
           showToast('書籍情報が見つかりませんでしたがISBNを入力しました');
         }
       } finally {
+        isHandlingDetectedIsbn = false;
         hideLoading();
       }
     }
@@ -1561,10 +1624,11 @@
             showLoading('データを読み込み中...');
             await loadUserData();
             showMainView();
-            hideLoading();
           }
         } catch (_) {
           localStorage.removeItem(SESSION_KEY);
+        } finally {
+          hideLoading();
         }
       }
     })();
